@@ -9,51 +9,55 @@
 <link rel="icon" href="icon-192.png">
 <title>24-Hour Row Challenge</title>
 <style>
-:root{--bg:#0a1120;--panel:#111a2d;--panel2:#17233b;--line:#25324f;--text:#e9effc;--muted:#8b9bbd;--accent:#3dd6c4;--warn:#ffb547;--bad:#ff5d6c;--good:#4ade80;--bw:110px;--gut:120px}
+:root{--bg:#0a1120;--panel:#111a2d;--panel2:#17233b;--line:#25324f;--text:#e9effc;--muted:#8b9bbd;--accent:#3dd6c4;--warn:#ffb547;--bad:#ff5d6c;--good:#4ade80;--bw:110px;--gut:130px;--gap:10px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
-button,select,input{font:inherit;color:inherit}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 12px;min-height:40px}
 button:active{transform:scale(.98)}
 button.primary{background:var(--accent);color:#04201c;border-color:var(--accent);font-weight:700}
 button.danger{border-color:var(--bad);color:var(--bad)}
 button.armed{background:var(--bad);color:#fff}
-body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-.banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#3a2a0a;border:1px solid var(--warn);color:#ffe2ad;border-radius:12px;padding:10px 14px;font-size:15px}
-.banner b{color:#fff}
-.banner button{margin-left:auto}
-.banner[hidden]{display:none}
-header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;position:sticky;top:0;background:rgba(10,17,32,.96);z-index:5}
-h1{font-size:18px;margin:0 auto 0 0;letter-spacing:.4px}
-h2{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin:0 0 10px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-h2 .who-tag{display:inline-flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:18px;font-weight:800;color:var(--text)}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);font-size:13px}
+[hidden]{display:none!important}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.top h1{font-size:17px;margin:0 auto 0 0;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);font-size:13px;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
 .dot.ok{background:var(--good);box-shadow:0 0 8px var(--good)}.dot.warn{background:var(--warn)}.dot.err{background:var(--bad)}.dot.sim{background:#a78bfa}
-.cdot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.15)}
-main{padding:14px;display:grid;gap:14px;max-width:1400px;margin:0 auto}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
-.split{display:grid;gap:14px}
-@media (min-width:900px){.split{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.tile{background:var(--panel2);border-radius:12px;padding:10px 12px}
-.tile .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
-.tile .v{font-size:clamp(26px,4vw,40px);font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
-.tile .s{font-size:12px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.gear{font-size:20px;width:44px;padding:0}
+
+/* layout */
+main{padding:var(--gap);display:grid;gap:var(--gap)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin:0 0 8px;font-weight:600;display:flex;align-items:center;gap:8px}
+h2 .who-tag{display:inline-flex;align-items:center;gap:7px;text-transform:none;letter-spacing:0;font-size:16px;font-weight:800;color:var(--text)}
+.cdot{width:13px;height:13px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.15)}
+.stats{display:grid;gap:var(--gap);grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.tiles{display:grid;gap:8px;grid-template-columns:repeat(var(--n,2),minmax(0,1fr))}
+.tile{background:var(--panel2);border-radius:10px;padding:8px 12px}
+.tile .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .v{font-size:clamp(24px,4.6vmin,46px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap}
+.tile .s{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile.hi .v{color:var(--accent)}
-.empty{padding:18px 12px;color:var(--muted);background:var(--panel2);border-radius:12px;text-align:center}
-.who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.who button{padding:18px 8px;font-size:20px;font-weight:700;border-width:2px;border-radius:14px;min-height:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.who button .sub{display:block;font-size:12px;font-weight:600;margin-top:4px;letter-spacing:1px}
+.empty{height:calc(100% - 26px);min-height:64px;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--panel2);border-radius:10px;text-align:center;padding:8px}
+
+.who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
+.who button{height:clamp(52px,8.5vmin,76px);font-size:clamp(17px,2.8vmin,22px);font-weight:700;border-width:2px;border-radius:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.1}
+.who button .sub{display:block;font-size:11px;font-weight:700;margin-top:3px;letter-spacing:1.2px}
+
 /* race */
-.track{border-radius:12px;overflow:hidden;background:linear-gradient(180deg,#0c3b5e,#0a2c48)}
-.lane{display:flex;height:76px;border-bottom:2px dashed rgba(255,255,255,.12)}
+.race{display:flex;flex-direction:column}
+.track{border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#0c3b5e,#0a2c48);display:flex;flex-direction:column}
+.lane{display:flex;height:66px;border-bottom:2px dashed rgba(255,255,255,.12)}
 .lane:last-child{border-bottom:none}
 .gut{width:var(--gut);flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;background:rgba(0,0,0,.22);font-weight:700;font-size:15px;overflow:hidden;white-space:nowrap}
 .gut .rk{color:rgba(255,255,255,.55);font-weight:600}
 .water{position:relative;flex:1}
 .finish{position:absolute;top:0;bottom:0;right:10px;width:6px;background:repeating-linear-gradient(0deg,#fff 0 8px,#111 8px 16px);opacity:.6}
-.boatwrap{position:absolute;top:30px;width:var(--bw);transform:translateX(-100%);transition:left 1s linear;will-change:left}
+.boatwrap{position:absolute;top:50%;width:var(--bw);transform:translate(-100%,-15%);transition:left 1s linear;will-change:left}
 .boat{display:block;width:100%;height:auto;overflow:visible}
 .boat line{stroke:#e8eefc;stroke-width:2.5;stroke-linecap:round}
 .boat .oar{transform-box:view-box;transform-origin:64px 19px}
@@ -62,60 +66,84 @@ main{padding:14px;display:grid;gap:14px;max-width:1400px;margin:0 auto}
 @keyframes oarA{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(20deg)}}
 @keyframes oarB{0%,100%{transform:rotate(24deg)}50%{transform:rotate(-20deg)}}
 @media (prefers-reduced-motion:reduce){.boat.live .oar{animation:none}.boatwrap{transition:none}}
-.tag{position:absolute;bottom:100%;right:0;margin-bottom:3px;font-size:13px;font-weight:800;background:rgba(0,0,0,.5);padding:2px 7px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{position:absolute;bottom:100%;right:0;margin-bottom:2px;font-size:13px;font-weight:800;background:rgba(0,0,0,.5);padding:1px 7px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tag.lead{color:#fff}.tag.behind{color:var(--bad)}
-/* table */
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
-th,td{padding:9px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+
+/* leaderboard */
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:clamp(13px,2vmin,16px)}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:last-child td{border-bottom:none}
 th:first-child,td:first-child{text-align:left}
-th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.8px;padding-top:0}
 td.best{color:var(--good);font-weight:700}
 .tw{overflow-x:auto}
 .sw{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:8px;vertical-align:-1px}
-/* settings */
-details summary{cursor:pointer;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:1.2px;font-weight:600}
-.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
-.settings label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-.settings input[type=text],.settings input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px;color:var(--text);font-size:16px}
-.rset{display:flex;gap:8px;align-items:stretch}
+
+/* ONE-SCREEN MODE: tablets and laptops, either orientation. Race track takes whatever height is left. */
+@media (min-width:700px) and (min-height:560px){
+  html,body{height:100%;overflow:hidden}
+  body{display:flex;flex-direction:column;height:100dvh}
+  main{flex:1;min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto}
+  .race{min-height:0}
+  .track{flex:1;min-height:0}
+  .lane{flex:1;height:auto;min-height:40px}
+}
+/* Portrait: stack totals above current session */
+@media (orientation:portrait){
+  .stats{grid-template-columns:minmax(0,1fr)}
+}
+/* Phones: normal scrolling page */
+@media (max-width:699px){
+  :root{--bw:76px;--gut:92px;--gap:8px}
+  .who{grid-template-columns:1fr 1fr}
+  .stats{grid-template-columns:minmax(0,1fr)}
+  .gut{font-size:13px;padding:0 6px}
+  .top h1{font-size:15px}
+}
+
+/* restore banner (floats over the layout) */
+.banner{position:fixed;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;width:min(760px,94vw);display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#3a2a0a;border:1px solid var(--warn);color:#ffe2ad;border-radius:12px;padding:10px 14px;font-size:15px;box-shadow:0 10px 30px #000a}
+.banner b{color:#fff}
+.banner .bb{margin-left:auto;display:flex;gap:8px}
+
+/* settings drawer */
+.scrim{position:fixed;inset:0;background:#0009;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:var(--panel);border-left:1px solid var(--line);z-index:41;transform:translateX(100%);transition:transform .25s ease;overflow-y:auto;padding:calc(14px + env(safe-area-inset-top)) 16px 24px}
+body.open .scrim{opacity:1;pointer-events:auto}
+body.open .drawer{transform:none}
+.drawer h3{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin:20px 0 8px;font-weight:600}
+.dhead{display:flex;align-items:center;justify-content:space-between}
+.dhead h3{margin:0;font-size:15px;color:var(--text);letter-spacing:.5px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin-bottom:8px}
+.field input[type=text],.field input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px;color:var(--text);font-size:16px}
+.rset{display:flex;gap:8px}
 .rset input[type=text]{flex:1}
 .rset input[type=color]{width:52px;min-height:44px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);cursor:pointer}
-.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.muted{color:var(--muted);font-size:13px}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000d;border:1px solid var(--line);padding:10px 14px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50;max-width:92vw;display:flex;align-items:center;gap:12px}
+.muted{color:var(--muted);font-size:13px;line-height:1.45}
+code{background:var(--panel2);padding:2px 6px;border-radius:6px;font-size:13px}
+
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000e;border:1px solid var(--line);padding:10px 14px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50;max-width:92vw;display:flex;align-items:center;gap:12px}
 #toast.show{opacity:1;pointer-events:auto}
 #toast button{min-height:36px;padding:6px 14px;background:var(--accent);color:#04201c;border:none;font-weight:700}
-@media (max-width:720px){
-  :root{--bw:76px;--gut:92px}
-  .who{grid-template-columns:1fr 1fr}
-  .gut{font-size:13px;padding:0 6px}
-}
 </style>
 </head>
 <body>
-<header>
+<header class="top">
   <h1>🚣 24-Hour Row Challenge</h1>
   <span class="pill"><span id="btDot" class="dot"></span><span id="btText">Not connected</span></span>
   <button id="btnConnect" class="primary">Connect PM5</button>
-  <button id="btnSim">Simulator</button>
-  <button id="btnFull" title="Full screen">⛶ Full screen</button>
+  <button id="btnGear" class="gear" aria-label="Settings">⚙</button>
 </header>
 
 <main>
-  <div class="banner" id="restoreBanner" hidden>
-    <span id="restoreMsg"></span>
-    <button class="primary" id="btnBannerConnect">Connect PM5</button>
-  </div>
-  <section class="card">
-    <h2>Who's on the erg?</h2>
-    <div class="who" id="who"></div>
-  </section>
+  <div class="who" id="who"></div>
 
-  <div class="split">
+  <div class="stats">
     <section class="card">
       <h2>Group totals</h2>
-      <div class="tiles">
-        <div class="tile hi"><div class="k">Total meters</div><div class="v" id="gMeters">0</div></div>
+      <div class="tiles" style="--n:2">
+        <div class="tile hi"><div class="k">Total meters</div><div class="v" id="gMeters">0</div><div class="s">&nbsp;</div></div>
         <div class="tile"><div class="k">Challenge clock</div><div class="v" id="gClock">24:00:00</div><div class="s" id="gClockSub">Starts on first tap-in</div></div>
       </div>
     </section>
@@ -125,35 +153,53 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;text-transform:
     </section>
   </div>
 
-  <section class="card">
+  <section class="card race">
     <h2>The race</h2>
     <div class="track" id="track"></div>
   </section>
 
   <section class="card">
-    <h2>Leaderboard</h2>
     <div class="tw"><table id="board"></table></div>
   </section>
-
-  <section class="card">
-    <details>
-      <summary>Settings, export & backup</summary>
-      <div class="settings" id="rowerInputs"></div>
-      <div class="settings">
-        <label>Challenge length (hours)<input id="durH" type="number" min="1" max="72" step="1"></label>
-      </div>
-      <div class="btnrow">
-        <button id="btnStartClock">Start clock now</button>
-        <button id="btnCsv">Export CSV</button>
-        <button id="btnBackup">Download backup</button>
-        <button id="btnRestore">Restore backup</button>
-        <input id="fileRestore" type="file" accept="application/json" hidden>
-        <button id="btnReset" class="danger">Reset everything</button>
-      </div>
-      <p class="muted">Data saves on this device every few seconds. Download a backup now and then during the challenge. Tapped the wrong name? Hit Undo on the message that pops up after the switch.</p>
-    </details>
-  </section>
 </main>
+
+<div class="banner" id="restoreBanner" hidden>
+  <span id="restoreMsg"></span>
+  <span class="bb"><button id="btnBannerClose">Later</button><button class="primary" id="btnBannerConnect">Connect PM5</button></span>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Settings">
+  <div class="dhead"><h3>Settings</h3><button id="btnClose">Close</button></div>
+
+  <h3>Erg & display</h3>
+  <div class="btnrow">
+    <button id="btnConnect2" class="primary">Connect PM5</button>
+    <button id="btnSim">Simulator</button>
+    <button id="btnFull">⛶ Full screen</button>
+  </div>
+
+  <h3>Rowers</h3>
+  <div id="rowerInputs"></div>
+
+  <h3>Challenge</h3>
+  <label class="field">Challenge length (hours)<input id="durH" type="number" min="1" max="72" step="1"></label>
+  <div class="btnrow"><button id="btnStartClock">Start clock now</button></div>
+
+  <h3>Data</h3>
+  <div class="btnrow">
+    <button id="btnCsv">Export CSV</button>
+    <button id="btnBackup">Download backup</button>
+    <button id="btnRestore">Restore backup</button>
+    <input id="fileRestore" type="file" accept="application/json" hidden>
+    <button id="btnReset" class="danger">Reset everything</button>
+  </div>
+  <p class="muted">Data saves on this tablet every few seconds and survives restarts. Download a backup every few hours. Tapped the wrong name? Hit Undo on the message that pops up after the switch.</p>
+
+  <h3>Screen</h3>
+  <p class="muted">This screen: <code id="screenInfo"></code></p>
+</aside>
+
 <div id="toast"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 
 <script>
@@ -231,7 +277,12 @@ const pStroke  = dv => { if(dv.byteLength>=20) onStrokes(u16(dv,18)); };
 
 /* ---------- Bluetooth ---------- */
 let dev=null, reconnecting=false, retry=0, simTimer=null;
-function setStatus(kind,text){ $('btDot').className='dot '+kind; $('btText').textContent=text; }
+function setStatus(kind,text){
+  $('btDot').className='dot '+kind; $('btText').textContent=text;
+  const linked = kind==='ok' || kind==='sim' || (kind==='warn' && dev && dev.gatt && dev.gatt.connected);
+  $('btnConnect').hidden = linked;
+  $('btnConnect2').textContent = linked && kind!=='sim' ? 'Reconnect PM5' : 'Connect PM5';
+}
 async function connect(){
   if(simTimer) stopSim();
   if(!navigator.bluetooth){ toast('No Web Bluetooth here. Use Chrome (Android, Windows, Mac, ChromeOS) or Bluefy on iPad.'); return; }
@@ -255,7 +306,7 @@ async function gattSetup(){
     }catch(e){ console.warn('char',k,e); }
   }
   retry=0; reconnecting=false; hideBanner();
-  setStatus('ok', dev.name||'PM5'); $('btnConnect').textContent='Reconnect';
+  setStatus('ok', dev.name||'PM5');
 }
 function onDisconnect(){
   if(reconnecting||!dev) return;
@@ -381,7 +432,7 @@ function render(){
   const a=S.active;
   if(a){
     $('curTag').innerHTML=`<span class="cdot" style="background:${a?colorOf(a.rowerId):''}"></span>${esc(nameOf(a.rowerId))}`;
-    $('cur').innerHTML=`<div class="tiles">
+    $('cur').innerHTML=`<div class="tiles" style="--n:3">
       ${tile('Session meters',fmtM(a.meters))}
       ${tile('Rowing time',fmtT(a.time))}
       ${tile('Session avg pace',fmtPace(paceOf(a)),'per 500 m')}</div>`;
@@ -449,7 +500,7 @@ function renderBoard(){
 
 /* ---------- Settings ---------- */
 function renderSettings(){
-  $('rowerInputs').innerHTML=S.rowers.map(r=>`<label>Rower ${r.id+1}
+  $('rowerInputs').innerHTML=S.rowers.map(r=>`<label class="field">Rower ${r.id+1}
     <span class="rset"><input type="text" data-name="${r.id}" value="${esc(r.name)}" maxlength="16"><input type="color" data-color="${r.id}" value="${r.color}" aria-label="Color for ${esc(r.name)}"></span></label>`).join('');
   $('durH').value=S.durationH;
 }
@@ -480,7 +531,13 @@ async function requestWake(){ try{ if('wakeLock' in navigator && !wake){ wake=aw
 
 /* ---------- Events ---------- */
 $('btnConnect').onclick=connect;
-$('btnSim').onclick=()=> simTimer?stopSim():startSim();
+$('btnConnect2').onclick=()=>{ closeDrawer(); connect(); };
+const openDrawer=()=>{ document.body.classList.add('open'); showScreen(); };
+const closeDrawer=()=>document.body.classList.remove('open');
+$('btnGear').onclick=openDrawer; $('btnClose').onclick=closeDrawer; $('scrim').onclick=closeDrawer;
+function showScreen(){ $('screenInfo').textContent=`${innerWidth} × ${innerHeight} · ${innerWidth>innerHeight?'landscape':'portrait'} · ${devicePixelRatio}x`; }
+addEventListener('resize', ()=>{ showScreen(); });
+$('btnSim').onclick=()=>{ closeDrawer(); simTimer?stopSim():startSim(); };
 $('who').addEventListener('click', e=>{ const b=e.target.closest('button[data-id]'); if(b) tapIn(+b.dataset.id); });
 $('rowerInputs').addEventListener('input', e=>{
   const n=e.target.dataset.name, c=e.target.dataset.color;
@@ -514,6 +571,7 @@ if(restored){
   $('restoreBanner').hidden=false;
 }
 $('btnBannerConnect').onclick=connect;
+$('btnBannerClose').onclick=hideBanner;
 
 /* ---------- Full screen ---------- */
 const isAppMode = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;

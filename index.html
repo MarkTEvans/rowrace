@@ -9,7 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <title>24-Hour Row Challenge</title>
 <style>
-:root{--bg:#0a1120;--panel:#111a2d;--panel2:#17233b;--line:#25324f;--text:#e9effc;--muted:#8b9bbd;--accent:#3dd6c4;--warn:#ffb547;--bad:#ff5d6c;--good:#4ade80;--bw:110px;--gut:130px;--gap:10px}
+:root{--bg:#0a1120;--panel:#111a2d;--panel2:#17233b;--line:#25324f;--text:#e9effc;--muted:#8b9bbd;--accent:#3dd6c4;--warn:#ffb547;--bad:#ff5d6c;--good:#4ade80;--bw:96px;--gut:130px;--gap:10px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -22,8 +22,9 @@ button.armed{background:var(--bad);color:#fff}
 [hidden]{display:none!important}
 
 /* top bar */
-.top{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line)}
 .top h1{font-size:17px;margin:0 auto 0 0;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill.dotonly{padding:8px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);font-size:13px;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
 .dot.ok{background:var(--good);box-shadow:0 0 8px var(--good)}.dot.warn{background:var(--warn)}.dot.err{background:var(--bad)}.dot.sim{background:#a78bfa}
@@ -35,7 +36,7 @@ main{padding:var(--gap);display:grid;gap:var(--gap)}
 h2{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin:0 0 8px;font-weight:600;display:flex;align-items:center;gap:8px}
 h2 .who-tag{display:inline-flex;align-items:center;gap:7px;text-transform:none;letter-spacing:0;font-size:16px;font-weight:800;color:var(--text)}
 .cdot{width:13px;height:13px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.15)}
-.stats{display:grid;gap:var(--gap);grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.stats{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
 .tiles{display:grid;gap:8px;grid-template-columns:repeat(var(--n,2),minmax(0,1fr))}
 .tile{background:var(--panel2);border-radius:10px;padding:8px 12px}
 .tile .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -57,7 +58,7 @@ h2 .who-tag{display:inline-flex;align-items:center;gap:7px;text-transform:none;l
 .gut .rk{color:rgba(255,255,255,.55);font-weight:600}
 .water{position:relative;flex:1}
 .finish{position:absolute;top:0;bottom:0;right:10px;width:6px;background:repeating-linear-gradient(0deg,#fff 0 8px,#111 8px 16px);opacity:.6}
-.boatwrap{position:absolute;top:50%;width:var(--bw);transform:translate(-100%,-15%);transition:left 1s linear;will-change:left}
+.boatwrap{position:absolute;top:50%;width:var(--bw);transform:translate(-100%,-50%);transition:left 1s linear;will-change:left}
 .boat{display:block;width:100%;height:auto;overflow:visible}
 .boat line{stroke:#e8eefc;stroke-width:2.5;stroke-linecap:round}
 .boat .oar{transform-box:view-box;transform-origin:64px 19px}
@@ -66,7 +67,7 @@ h2 .who-tag{display:inline-flex;align-items:center;gap:7px;text-transform:none;l
 @keyframes oarA{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(20deg)}}
 @keyframes oarB{0%,100%{transform:rotate(24deg)}50%{transform:rotate(-20deg)}}
 @media (prefers-reduced-motion:reduce){.boat.live .oar{animation:none}.boatwrap{transition:none}}
-.tag{position:absolute;bottom:100%;right:0;margin-bottom:2px;font-size:13px;font-weight:800;background:rgba(0,0,0,.5);padding:1px 7px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{position:absolute;top:50%;right:100%;transform:translateY(-50%);margin-right:4px;font-size:13px;font-weight:800;background:rgba(0,0,0,.5);padding:1px 7px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tag.lead{color:#fff}.tag.behind{color:var(--bad)}
 
 /* leaderboard */
@@ -86,7 +87,7 @@ td.best{color:var(--good);font-weight:700}
   main{flex:1;min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto}
   .race{min-height:0}
   .track{flex:1;min-height:0}
-  .lane{flex:1;height:auto;min-height:40px}
+  .lane{flex:1;height:auto;min-height:36px}
 }
 /* Portrait: stack totals above current session */
 @media (orientation:portrait){
@@ -131,7 +132,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px;font-size:13px}
 <body>
 <header class="top">
   <h1>🚣 24-Hour Row Challenge</h1>
-  <span class="pill"><span id="btDot" class="dot"></span><span id="btText">Not connected</span></span>
+  <span class="pill" id="btPill" hidden><span id="btDot" class="dot"></span><span id="btText">Not connected</span></span>
   <button id="btnConnect" class="primary">Connect PM5</button>
   <button id="btnGear" class="gear" aria-label="Settings">⚙</button>
 </header>
@@ -279,6 +280,9 @@ const pStroke  = dv => { if(dv.byteLength>=20) onStrokes(u16(dv,18)); };
 let dev=null, reconnecting=false, retry=0, simTimer=null;
 function setStatus(kind,text){
   $('btDot').className='dot '+kind; $('btText').textContent=text;
+  $('btPill').hidden = !kind;                 // not connected: only the Connect button shows
+  $('btText').hidden = kind==='ok';           // connected: just the green dot
+  $('btPill').title = text;
   const linked = kind==='ok' || kind==='sim' || (kind==='warn' && dev && dev.gatt && dev.gatt.connected);
   $('btnConnect').hidden = linked;
   $('btnConnect2').textContent = linked && kind!=='sim' ? 'Reconnect PM5' : 'Connect PM5';
@@ -394,7 +398,7 @@ function totals(id){
   if(S.active && S.active.rowerId===id) list.push(S.active);
   for(const s of list){
     addInto(t,s); t.sessions++;
-    if(s.meters>=250){ const p=paceOf(s); if(!t.best||p<t.best) t.best=p; }
+    if(s.meters>=100){ const p=paceOf(s); if(!t.best||p<t.best) t.best=p; }
   }
   return t;
 }
@@ -412,7 +416,7 @@ function render(){
   if(S.challengeStart){
     const el=(now-S.challengeStart)/1000;
     $('gClock').textContent = fmtT(Math.max(0,dur-el));
-    $('gClockSub').textContent = el<dur ? `Started ${clock(S.challengeStart)} · ${fmtT(el)} elapsed` : 'Time! Challenge complete 🎉';
+    $('gClockSub').textContent = el<dur ? `Started ${new Date(S.challengeStart).toLocaleDateString([], {weekday:'short'})} ${clock(S.challengeStart)}` : 'Time! Challenge complete 🎉';
   } else {
     $('gClock').textContent=fmtT(dur);
     $('gClockSub').textContent='Starts on first tap-in';
@@ -431,7 +435,7 @@ function render(){
 
   const a=S.active;
   if(a){
-    $('curTag').innerHTML=`<span class="cdot" style="background:${a?colorOf(a.rowerId):''}"></span>${esc(nameOf(a.rowerId))}`;
+    $('curTag').innerHTML=`<span class="cdot" style="background:${a?colorOf(a.rowerId):''}"></span>${esc(nameOf(a.rowerId))} <span style="color:var(--muted);font-weight:600">(Session ${totals(a.rowerId).sessions})</span>`;
     $('cur').innerHTML=`<div class="tiles" style="--n:3">
       ${tile('Session meters',fmtM(a.meters))}
       ${tile('Rowing time',fmtT(a.time))}
@@ -450,7 +454,7 @@ function buildTrack(){
   $('track').innerHTML = S.rowers.map(()=>`
     <div class="lane"><div class="gut"><span class="rk"></span><span class="nm"></span></div>
       <div class="water"><div class="finish"></div>
-        <div class="boatwrap" style="left:calc(var(--bw) + 4px)">
+        <div class="boatwrap" style="left:calc(var(--bw) + 74px)">
           <span class="tag"></span>
           <svg class="boat" viewBox="0 0 120 38"><g class="oar o1"><line x1="64" y1="19" x2="52" y2="1"/></g><g class="oar o2"><line x1="64" y1="19" x2="52" y2="37"/></g>
           <path class="hull" d="M2 19 Q60 9 118 19 Q60 29 2 19Z"/><circle cx="66" cy="19" r="5" fill="#0a1120"/></svg>
@@ -467,7 +471,7 @@ function updateRace(){
     const lane=lanes[i], gap=lead-x.m;
     const p = lead<1 ? 0 : 1 - gap/scale;     // 1 = front of the pack
     const isLive = S.active && S.active.rowerId===x.r.id;
-    lane.querySelector('.boatwrap').style.left=`calc(var(--bw) + 4px + (100% - var(--bw) - 30px) * ${p.toFixed(4)})`;
+    lane.querySelector('.boatwrap').style.left=`calc(var(--bw) + 74px + (100% - var(--bw) - 96px) * ${p.toFixed(4)})`;
     lane.querySelector('.hull').setAttribute('fill', x.r.color);
     lane.querySelector('.boat').classList.toggle('live', !!isLive);
     lane.querySelector('.gut').style.borderLeft=`6px solid ${x.r.color}`;

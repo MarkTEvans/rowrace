@@ -29,6 +29,11 @@ button.armed{background:var(--bad);color:#fff}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
 .dot.ok{background:var(--good);box-shadow:0 0 8px var(--good)}.dot.warn{background:var(--warn)}.dot.err{background:var(--bad)}.dot.sim{background:#a78bfa}
 .gear{font-size:20px;width:44px;padding:0}
+#btnPause{font-weight:700;min-width:104px}
+#btnPause.resume{background:var(--warn);border-color:var(--warn);color:#2a1a00}
+body.paused .boat.live .oar{animation-play-state:paused}
+body.paused #gClock{color:var(--warn)}
+body.paused .who button{opacity:.55}
 
 /* layout */
 main{padding:var(--gap);display:grid;gap:var(--gap)}
@@ -43,10 +48,21 @@ h2 .who-tag{display:inline-flex;align-items:center;gap:7px;text-transform:none;l
 .tile .v{font-size:clamp(24px,4.6vmin,46px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap}
 .tile .s{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile.hi .v{color:var(--accent)}
+.card.curcard{background:var(--c);border-color:var(--c);color:var(--ink);transition:background .3s}
+.curcard h2,.curcard h2 .who-tag{color:var(--ink)}
+.curcard .tile{background:rgba(0,0,0,.16)}
+.curcard .tile .k,.curcard .tile .s{color:var(--ink);opacity:.75}
+.curcard .tile.hi .v{color:var(--ink)}
+.curcard .cdot{display:none}
 .empty{height:calc(100% - 26px);min-height:64px;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--panel2);border-radius:10px;text-align:center;padding:8px}
 
 .who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
 .who button{height:clamp(52px,8.5vmin,76px);font-size:clamp(17px,2.8vmin,22px);font-weight:700;border-width:2px;border-radius:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.1}
+.who button{position:relative;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.who button .lbl{position:relative;z-index:1}
+.who button .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--fc);opacity:.55;z-index:0}
+.who button.on .fill{background:#000;opacity:.3}
+.who button.holding .fill{width:100%;transition:width var(--hold) linear}
 .who button .sub{display:block;font-size:11px;font-weight:700;margin-top:3px;letter-spacing:1.2px}
 
 /* race */
@@ -56,7 +72,7 @@ h2 .who-tag{display:inline-flex;align-items:center;gap:7px;text-transform:none;l
 .lane:last-child{border-bottom:none}
 .gut{width:var(--gut);flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;background:rgba(0,0,0,.22);font-weight:700;font-size:15px;overflow:hidden;white-space:nowrap}
 .gut .rk{color:rgba(255,255,255,.55);font-weight:600}
-.water{position:relative;flex:1}
+.water{position:relative;flex:1;transition:background .3s}
 .finish{position:absolute;top:0;bottom:0;right:10px;width:6px;background:repeating-linear-gradient(0deg,#fff 0 8px,#111 8px 16px);opacity:.6}
 .boatwrap{position:absolute;top:50%;width:var(--bw);transform:translate(-100%,-50%);transition:left 1s linear;will-change:left}
 .boat{display:block;width:100%;height:auto;overflow:visible}
@@ -134,6 +150,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px;font-size:13px}
   <h1>🚣 24-Hour Row Challenge</h1>
   <span class="pill" id="btPill" hidden><span id="btDot" class="dot"></span><span id="btText">Not connected</span></span>
   <button id="btnConnect" class="primary">Connect PM5</button>
+  <button id="btnPause" hidden>⏸ Pause</button>
   <button id="btnGear" class="gear" aria-label="Settings">⚙</button>
 </header>
 
@@ -148,7 +165,7 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px;font-size:13px}
         <div class="tile"><div class="k">Challenge clock</div><div class="v" id="gClock">24:00:00</div><div class="s" id="gClockSub">Starts on first tap-in</div></div>
       </div>
     </section>
-    <section class="card">
+    <section class="card" id="curCard">
       <h2>Current session <span class="who-tag" id="curTag"></span></h2>
       <div id="cur"></div>
     </section>
@@ -215,10 +232,11 @@ const SUMS = ['meters','time','cals','strokes','spmW','spmT'];
 const blank = () => ({meters:0,time:0,cals:0,strokes:0,spmW:0,spmT:0});
 const fresh = () => ({ v:2, challengeStart:null, durationH:24,
   rowers:[0,1,2,3].map(i=>({id:i,name:'Rower '+(i+1),color:COLORS[i]})),
-  active:null, sessions:[], unassigned:blank(),
+  active:null, sessions:[], unassigned:blank(), carry:blank(),
   last:{dist:null,time:null,cals:null,strokes:null} });
 function load(){ try{ const j=localStorage.getItem(KEY); return j?JSON.parse(j):null; }catch(e){ return null; } }
 let S = load() || fresh();
+if(!S.carry) S.carry=blank();
 let dirtyFlag=false;
 function save(){ try{ S.savedAt=Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); dirtyFlag=false; }catch(e){} }
 const restored = !!(S.savedAt && (S.sessions.length || S.active || S.challengeStart));
@@ -261,12 +279,13 @@ const target = () => S.active || S.unassigned;
 function onTimeDist(t,d){
   const dt=delta('time',t), dd=delta('dist',d);
   if(dt<=0 && dd<=0) return;
+  if(S.paused) return;
   const tg=target(); tg.time+=dt; tg.meters+=dd;
   if(live.spm>0){ tg.spmW+=live.spm*dt; tg.spmT+=dt; }
   dirty();
 }
-function onCals(c){ const dc=delta('cals',c); if(dc>0){ target().cals+=dc; dirty(); } }
-function onStrokes(n){ const ds=delta('strokes',n); if(ds>0){ target().strokes+=ds; dirty(); } }
+function onCals(c){ const dc=delta('cals',c); if(dc>0 && !S.paused){ target().cals+=dc; dirty(); } }
+function onStrokes(n){ const ds=delta('strokes',n); if(ds>0 && !S.paused){ target().strokes+=ds; dirty(); } }
 
 /* ---------- PM5 packet parsers (Concept2 PM5 Bluetooth spec) ---------- */
 const u16=(dv,o)=>dv.getUint8(o)|dv.getUint8(o+1)<<8;
@@ -342,30 +361,38 @@ function startSim(){
 function stopSim(){ clearInterval(simTimer); simTimer=null; S.last={dist:null,time:null,cals:null,strokes:null}; live={spm:0,lastPkt:0}; setStatus('','Not connected'); $('btnSim').textContent='Simulator'; dirty(); }
 
 /* ---------- Sessions + undo ---------- */
-function closeActive(){
-  if(!S.active) return false;
-  S.active.end=Date.now();
-  const keep = S.active.meters>0 || S.active.end-S.active.start>15000;
-  if(keep) S.sessions.push(S.active);
-  S.active=null;
-  return keep;
-}
+const MIN_SESSION_MS = 10000;   // shorter than this = not an official session
 function addInto(dst, src, sign=1){ for(const k of SUMS) dst[k]+=sign*(src[k]||0); }
+// Ends the active session. Under 10 s it is dropped and its numbers carry
+// forward to the next rower whose session lasts 10 s or more.
+function closeActive(){
+  if(!S.active) return;
+  S.active.end=Date.now();
+  if(S.active.end-S.active.start >= MIN_SESSION_MS) S.sessions.push(S.active);
+  else addInto(S.carry, S.active);
+  S.active=null;
+}
+function startSession(id){
+  S.active=Object.assign({rowerId:id,start:Date.now(),end:null},blank());
+  addInto(S.active, S.carry); S.carry=blank();    // pick up anything carried from a dropped session
+}
+const SNAP_KEYS=['active','sessions','unassigned','carry','challengeStart'];
+const snapshot=()=>JSON.parse(JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k=>[k,S[k]]))));
 
 function tapIn(id){
+  if(S.paused){ toast('Paused. Tap Resume first.'); return; }
   requestWake();
   const prev=S.active, prevName=prev?nameOf(prev.rowerId):null;
-  const undo={ prev, unBefore:Object.assign({},S.unassigned), csBefore:S.challengeStart };
-  undo.pushed = closeActive();
+  const undo={ snap:snapshot(), groupBefore:group() };
+  closeActive();
   let msg;
   if(prev && prev.rowerId===id){
     msg=`${prevName} is off`;
   } else {
     if(!S.challengeStart) S.challengeStart=Date.now();
-    S.active=Object.assign({rowerId:id,start:Date.now(),end:null},blank());
+    startSession(id);
     msg = prev ? `${prevName} → ${nameOf(id)}` : `${nameOf(id)} is rowing`;
   }
-  undo.created=S.active;
   lastUndo=undo;
   toast(msg, ()=>doUndo(undo));
   dirty(); save(); render(); updateRace();
@@ -373,20 +400,11 @@ function tapIn(id){
 let lastUndo=null;
 function doUndo(u){
   if(u!==lastUndo) return;   // a newer switch happened
-  // everything rowed since the tap goes back to whoever was on before
-  const accrued=blank();
-  if(u.created && S.active===u.created) addInto(accrued, u.created);
-  const unDiff=blank(); for(const k of SUMS) unDiff[k]=S.unassigned[k]-u.unBefore[k];
-  S.active=null;
-  if(u.prev){
-    if(u.pushed && S.sessions[S.sessions.length-1]===u.prev) S.sessions.pop();
-    u.prev.end=null;
-    addInto(u.prev, accrued); addInto(u.prev, unDiff); addInto(S.unassigned, unDiff, -1);
-    S.active=u.prev;
-  } else {
-    addInto(S.unassigned, accrued);
-  }
-  if(u.csBefore==null && !S.active && !S.sessions.length) S.challengeStart=null;
+  // Put everything back as it was, then give whatever was rowed since the tap
+  // to whoever was on before (or the group total if nobody was).
+  const accrued=group(); addInto(accrued, u.groupBefore, -1);
+  Object.assign(S, u.snap);
+  addInto(S.active || S.unassigned, accrued);
   lastUndo=null;
   toast('Switch undone');
   dirty(); save(); render(); updateRace();
@@ -398,13 +416,13 @@ function totals(id){
   if(S.active && S.active.rowerId===id) list.push(S.active);
   for(const s of list){
     addInto(t,s); t.sessions++;
-    if(s.meters>=100){ const p=paceOf(s); if(!t.best||p<t.best) t.best=p; }
+    if(s.meters>=100){ const p=paceOf(s); if(!t.best||p<t.best){ t.best=p; t.bestN=t.sessions; } }
   }
   return t;
 }
 function group(){
   const g=Object.assign(blank(),{sessions:S.sessions.length+(S.active?1:0)});
-  S.sessions.forEach(s=>addInto(g,s)); if(S.active) addInto(g,S.active); addInto(g,S.unassigned);
+  S.sessions.forEach(s=>addInto(g,s)); if(S.active) addInto(g,S.active); addInto(g,S.unassigned); addInto(g,S.carry);
   return g;
 }
 
@@ -414,45 +432,66 @@ function render(){
   $('gMeters').textContent=fmtM(g.meters);
   const dur=S.durationH*3600;
   if(S.challengeStart){
-    const el=(now-S.challengeStart)/1000;
+    const el=elapsedSec(now);
     $('gClock').textContent = fmtT(Math.max(0,dur-el));
-    $('gClockSub').textContent = el<dur ? `Started ${new Date(S.challengeStart).toLocaleDateString([], {weekday:'short'})} ${clock(S.challengeStart)}` : 'Time! Challenge complete 🎉';
+    $('gClockSub').textContent = el>=dur ? 'Time! Challenge complete 🎉' : S.paused ? 'Paused. Meters are not counting.' : '\u00a0';
   } else {
     $('gClock').textContent=fmtT(dur);
     $('gClockSub').textContent='Starts on first tap-in';
   }
 
+  document.body.classList.toggle('paused', !!S.paused);
+  $('btnPause').hidden = !S.challengeStart;
+  $('btnPause').classList.toggle('resume', !!S.paused);
+  if(!$('btnPause').dataset.armed) $('btnPause').textContent = S.paused ? '▶ Resume' : '⏸ Pause';
   if(dev && dev.gatt && dev.gatt.connected && !simTimer){
     if(live.lastPkt && now-live.lastPkt>10000) setStatus('warn','Connected – no data (row or wake the PM5)');
     else setStatus('ok', dev.name||'PM5');
   }
 
-  $('who').innerHTML = S.rowers.map(r=>{
-    const on=S.active && S.active.rowerId===r.id;
-    const style = on ? `background:${r.color};border-color:${r.color};color:${ink(r.color)}` : `border-color:${r.color}`;
-    return `<button style="${style}" data-id="${r.id}">${esc(r.name)}${on?'<span class="sub">ROWING</span>':''}</button>`;
-  }).join('');
+  const wsig=JSON.stringify([S.active&&S.active.rowerId, S.rowers]);
+  if(wsig!==whoSig){ whoSig=wsig;
+    $('who').innerHTML = S.rowers.map(r=>{
+      const on=S.active && S.active.rowerId===r.id;
+      const style = (on ? `background:${r.color};border-color:${r.color};color:${ink(r.color)}` : `border-color:${r.color}`)+`;--fc:${r.color};--hold:${HOLD_MS}ms`;
+      return `<button class="${on?'on':''}" style="${style}" data-id="${r.id}"><span class="fill"></span><span class="lbl">${esc(r.name)}${on?'<span class="sub">ROWING · HOLD TO STOP</span>':''}</span></button>`;
+    }).join('');
+  }
 
-  const a=S.active;
+  const a=S.active, showColor = a && !S.paused;
+  const cc=$('curCard');
+  cc.classList.toggle('curcard', !!showColor);
+  if(showColor){ const c=colorOf(a.rowerId); cc.style.setProperty('--c',c); cc.style.setProperty('--ink',ink(c)); }
   if(a){
-    $('curTag').innerHTML=`<span class="cdot" style="background:${a?colorOf(a.rowerId):''}"></span>${esc(nameOf(a.rowerId))} <span style="color:var(--muted);font-weight:600">(Session ${totals(a.rowerId).sessions})</span>`;
+    $('curTag').innerHTML=`<span class="cdot" style="background:${a?colorOf(a.rowerId):''}"></span>${esc(nameOf(a.rowerId))} <span style="opacity:.7;font-weight:600">(Session ${totals(a.rowerId).sessions})</span>`;
     $('cur').innerHTML=`<div class="tiles" style="--n:3">
       ${tile('Session meters',fmtM(a.meters))}
-      ${tile('Rowing time',fmtT(a.time))}
-      ${tile('Session avg pace',fmtPace(paceOf(a)),'per 500 m')}</div>`;
+      ${tile('Rowing time',fmtT(a.time),`Total ${fmtT(totals(a.rowerId).time)}`)}
+      ${tile('Session avg pace',fmtPace(paceOf(a)))}</div>`;
   } else {
     $('curTag').innerHTML='';
-    $('cur').innerHTML='<div class="empty">Nobody on the erg. Tap your name to start.</div>';
+    $('cur').innerHTML='<div class="empty">Nobody on the erg. Press and hold your name to start.</div>';
   }
   renderBoard();
 }
+function elapsedSec(now){
+  const pausedMs=(S.pausedMs||0) + (S.paused ? now-S.paused : 0);
+  return (now-S.challengeStart-pausedMs)/1000;
+}
+function togglePause(){
+  if(S.paused){ S.pausedMs=(S.pausedMs||0)+(Date.now()-S.paused); S.paused=null; toast('Resumed'); }
+  else { S.paused=Date.now(); toast('Paused. Clock stopped and meters are not counting.'); }
+  dirty(); save(); render(); updateRace();
+}
 const tile=(k,v,s='')=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
+function hexA(hex,a){ const n=parseInt(hex.slice(1),16); return `rgba(${n>>16},${n>>8&255},${n&255},${a})`; }
+const HOLD_MS=1000; let whoSig='';
 function ink(hex){ const n=parseInt(hex.slice(1),16), r=n>>16, g=n>>8&255, b=n&255; return (r*299+g*587+b*114)/1000>140 ? '#06121f' : '#ffffff'; }
 
 /* ---------- Race track (updated on a steady 1 s beat so boats glide) ---------- */
 function buildTrack(){
   $('track').innerHTML = S.rowers.map(()=>`
-    <div class="lane"><div class="gut"><span class="rk"></span><span class="nm"></span></div>
+    <div class="lane"><div class="gut"><span class="nm"></span></div>
       <div class="water"><div class="finish"></div>
         <div class="boatwrap" style="left:calc(var(--bw) + 74px)">
           <span class="tag"></span>
@@ -475,8 +514,10 @@ function updateRace(){
     lane.querySelector('.hull').setAttribute('fill', x.r.color);
     lane.querySelector('.boat').classList.toggle('live', !!isLive);
     lane.querySelector('.gut').style.borderLeft=`6px solid ${x.r.color}`;
-    lane.querySelector('.rk').textContent = (order.findIndex(o=>o.m===x.m)+1)+'.';
-    lane.querySelector('.nm').textContent = x.r.name;
+    const tint = isLive && !S.paused ? hexA(x.r.color,.22) : '';
+    lane.querySelector('.water').style.background=tint;
+    lane.querySelector('.gut').style.background = isLive && !S.paused ? hexA(x.r.color,.3) : '';
+        lane.querySelector('.nm').textContent = x.r.name;
     const tag=lane.querySelector('.tag');
     if(lead<1){ tag.textContent='–'; tag.className='tag lead'; }
     else if(gap<0.5){ tag.textContent='LEAD'; tag.className='tag lead'; }
@@ -486,12 +527,12 @@ function updateRace(){
 
 /* ---------- Leaderboard ---------- */
 function renderBoard(){
-  const rows=S.rowers.map(r=>({r,t:totals(r.id)})).sort((a,b)=>b.t.meters-a.t.meters);
+  const rows=S.rowers.map(r=>({r,t:totals(r.id)}));
   const topM=Math.max(...rows.map(x=>x.t.meters));
   const paces=rows.map(x=>paceOf(x.t)).filter(p=>p>0);
   const topP=paces.length?Math.min(...paces):0;
   $('board').innerHTML=`<tr><th>Rower</th><th>Meters</th><th>Rowing time</th><th>Avg pace</th><th>Avg SPM</th><th>Cals</th><th>Sessions</th><th>Best session</th></tr>`+
-    rows.map(({r,t})=>{ const p=paceOf(t); return `<tr>
+    rows.map(({r,t})=>{ const p=paceOf(t), on=S.active&&S.active.rowerId===r.id&&!S.paused; return `<tr style="${on?`background:${hexA(r.color,.18)}`:''}">
       <td><span class="sw" style="background:${r.color}"></span>${esc(r.name)}</td>
       <td class="${topM>=1&&t.meters===topM?'best':''}">${fmtM(t.meters)}</td>
       <td>${fmtT(t.time)}</td>
@@ -499,7 +540,7 @@ function renderBoard(){
       <td>${t.spmT?(t.spmW/t.spmT).toFixed(1):'–'}</td>
       <td>${fmtM(t.cals)}</td>
       <td>${t.sessions}</td>
-      <td>${fmtPace(t.best)}</td></tr>`; }).join('');
+      <td>${t.best?`${fmtPace(t.best)} <span style="color:var(--muted)">(#${t.bestN})</span>`:'–'}</td></tr>`; }).join('');
 }
 
 /* ---------- Settings ---------- */
@@ -523,7 +564,7 @@ function exportCsv(){
   const all=[...S.sessions]; if(S.active) all.push(Object.assign({},S.active,{end:Date.now()}));
   all.forEach((s,i)=>{ const p=paceOf(s); L.push([i+1,q(nameOf(s.rowerId)),new Date(s.start).toISOString(),new Date(s.end).toISOString(),Math.round((s.end-s.start)/1000),s.time.toFixed(1),s.meters.toFixed(1),fmtPace(p),p?Math.round(wattsOf(p)):'',spm(s),s.cals,s.strokes].join(',')); });
   L.push('','TOTALS BY ROWER','Rower,Meters,Rowing time (s),Avg pace /500,Avg watts,Avg SPM,Calories,Strokes,Sessions,Best session pace');
-  S.rowers.forEach(r=>{ const t=totals(r.id), p=paceOf(t); L.push([q(r.name),t.meters.toFixed(1),t.time.toFixed(1),fmtPace(p),p?Math.round(wattsOf(p)):'',spm(t),t.cals,t.strokes,t.sessions,fmtPace(t.best)].join(',')); });
+  S.rowers.forEach(r=>{ const t=totals(r.id), p=paceOf(t); L.push([q(r.name),t.meters.toFixed(1),t.time.toFixed(1),fmtPace(p),p?Math.round(wattsOf(p)):'',spm(t),t.cals,t.strokes,t.sessions,t.best?`${fmtPace(t.best)} (session ${t.bestN})`:''].join(',')); });
   const g=group(), gp=paceOf(g);
   L.push('','GROUP',`Meters,${g.meters.toFixed(1)}`,`Rowing time (s),${g.time.toFixed(1)}`,`Avg pace /500,${fmtPace(gp)}`,`Avg watts,${gp?Math.round(wattsOf(gp)):''}`,`Calories,${g.cals}`,`Strokes,${g.strokes}`,`Sessions,${g.sessions}`,`Meters with no name tapped,${S.unassigned.meters.toFixed(1)}`);
   download(`row24-${new Date().toISOString().slice(0,16).replace(':','')}.csv`, L.join('\n'), 'text/csv');
@@ -542,7 +583,20 @@ $('btnGear').onclick=openDrawer; $('btnClose').onclick=closeDrawer; $('scrim').o
 function showScreen(){ $('screenInfo').textContent=`${innerWidth} × ${innerHeight} · ${innerWidth>innerHeight?'landscape':'portrait'} · ${devicePixelRatio}x`; }
 addEventListener('resize', ()=>{ showScreen(); });
 $('btnSim').onclick=()=>{ closeDrawer(); simTimer?stopSim():startSim(); };
-$('who').addEventListener('click', e=>{ const b=e.target.closest('button[data-id]'); if(b) tapIn(+b.dataset.id); });
+let holdBtn=null, holdTimer=null, holdStart=0;
+function cancelHold(){ clearTimeout(holdTimer); if(holdBtn) holdBtn.classList.remove('holding'); holdBtn=null; }
+$('who').addEventListener('pointerdown', e=>{
+  const b=e.target.closest('button[data-id]'); if(!b) return;
+  if(S.paused){ toast('Paused. Tap Resume first.'); return; }
+  cancelHold(); holdBtn=b; holdStart=Date.now();
+  b.addEventListener('pointerleave', cancelHold, {once:true});
+  void b.offsetWidth; b.classList.add('holding');          // start the fill bar
+  holdTimer=setTimeout(()=>{ const id=+b.dataset.id; cancelHold(); if(navigator.vibrate) try{navigator.vibrate(40)}catch(_){} tapIn(id); }, HOLD_MS);
+});
+$('who').addEventListener('pointerup', ()=>{ if(holdBtn){ if(Date.now()-holdStart<HOLD_MS) toast('Press and hold to switch'); cancelHold(); } });
+$('who').addEventListener('pointercancel', cancelHold);
+$('who').addEventListener('contextmenu', e=>e.preventDefault());
+
 $('rowerInputs').addEventListener('input', e=>{
   const n=e.target.dataset.name, c=e.target.dataset.color;
   if(n!=null) S.rowers[+n].name=e.target.value||('Rower '+(+n+1));
@@ -550,13 +604,14 @@ $('rowerInputs').addEventListener('input', e=>{
   dirty(); render(); updateRace();
 });
 $('durH').onchange=e=>{ S.durationH=Math.max(1,+e.target.value||24); dirty(); render(); };
-$('btnStartClock').onclick=e=>confirmTap(e.target,'Restart clock?',()=>{ S.challengeStart=Date.now(); dirty(); save(); render(); toast('Challenge clock started'); });
+$('btnPause').onclick=e=>{ if(S.paused) togglePause(); else confirmTap(e.target,'Tap to confirm',togglePause); };
+$('btnStartClock').onclick=e=>confirmTap(e.target,'Restart clock?',()=>{ S.challengeStart=Date.now(); S.paused=null; S.pausedMs=0; dirty(); save(); render(); toast('Challenge clock started'); });
 $('btnCsv').onclick=exportCsv;
 $('btnBackup').onclick=()=>{ save(); download(`row24-backup-${Date.now()}.json`, JSON.stringify(S), 'application/json'); };
 $('btnRestore').onclick=()=>$('fileRestore').click();
 $('fileRestore').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
-  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
+  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
   catch(_){ toast('That file is not a valid backup'); }
   e.target.value='';
 };

@@ -1,6 +1,6 @@
 // Offline support: keeps a copy of the app on the tablet so it opens with no internet.
 // Bump VERSION whenever you upload a new index.html so tablets pick up the update.
-const VERSION = 'row24-v10';
+const VERSION = 'row24-v16';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png'];
 
 self.addEventListener('install', e => {

@@ -137,6 +137,8 @@ body.open .drawer{transform:none}
 .rset{display:flex;gap:8px}
 .rset input[type=text]{flex:1}
 .rset input[type=color]{width:52px;min-height:44px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);cursor:pointer}
+.field select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px;color:var(--text);font-size:16px}
+#diagLog{background:#05080f;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;line-height:1.4;max-height:42vh;overflow:auto;white-space:pre-wrap;word-break:break-all;margin-top:10px}
 .muted{color:var(--muted);font-size:13px;line-height:1.45}
 code{background:var(--panel2);padding:2px 6px;border-radius:6px;font-size:13px}
 
@@ -196,6 +198,17 @@ code{background:var(--panel2);padding:2px 6px;border-radius:6px;font-size:13px}
     <button id="btnSim">Simulator</button>
     <button id="btnFull">⛶ Full screen</button>
   </div>
+  <label class="field" style="margin-top:10px">Rowing machine
+    <select id="ergType">
+      <option value="c2">Concept2 (PM5)</option>
+      <option value="ftms">Other rower (standard Bluetooth / FTMS)</option>
+    </select>
+  </label>
+
+  <h3>Bluetooth check</h3>
+  <p class="muted">For a rower that won't connect. Turn on its Bluetooth (on Assault consoles press CONNECT), tap Run check, pick the rower from the list, then row easy for 20 seconds. Copy or download the results and send them to Claude.</p>
+  <div class="btnrow"><button id="btnDiag">Run check</button><button id="btnDiagCopy" hidden>Copy results</button><button id="btnDiagSave" hidden>Download results</button></div>
+  <pre id="diagLog" hidden></pre>
 
   <h3>Rowers</h3>
   <div id="rowerInputs"></div>
@@ -277,7 +290,7 @@ function delta(key, val){
 }
 const target = () => S.active || S.unassigned;
 function onTimeDist(t,d){
-  const dt=delta('time',t), dd=delta('dist',d);
+  const dt = t==null ? 0 : delta('time',t), dd = d==null ? 0 : delta('dist',d);
   if(dt<=0 && dd<=0) return;
   if(S.paused) return;
   const tg=target(); tg.time+=dt; tg.meters+=dd;
@@ -295,6 +308,37 @@ const pAdd1    = dv => { if(dv.byteLength>=6) live.spm=dv.getUint8(5); };
 const pAdd2    = dv => { if(dv.byteLength>=8) onCals(u16(dv,6)); };
 const pStroke  = dv => { if(dv.byteLength>=20) onStrokes(u16(dv,18)); };
 
+/* ---------- Standard rower data (Bluetooth FTMS "Rower Data" 0x2AD1) ---------- */
+// Used for non-Concept2 rowers. Each packet carries only the fields its flags say.
+let ftms={hasTime:false, lastTs:0, lastDist:null, synth:0};
+function pFtmsRower(dv){
+  const L=dv.byteLength; if(L<2) return;
+  const f=u16(dv,0), has=b=>(f>>b)&1; let o=2;
+  const fits=n=>o+n<=L;
+  let spm=null, strokes=null, dist=null, el=null, kcal=null;
+  if(!has(0)){ if(fits(3)){ spm=dv.getUint8(o)/2; strokes=u16(dv,o+1); } o+=3; }  // stroke rate + count
+  if(has(1)) o+=1;                                   // avg stroke rate
+  if(has(2)){ if(fits(3)) dist=u24(dv,o); o+=3; }    // total distance (m)
+  if(has(3)) o+=2; if(has(4)) o+=2;                  // inst / avg pace
+  if(has(5)) o+=2; if(has(6)) o+=2;                  // inst / avg power
+  if(has(7)) o+=2;                                   // resistance
+  if(has(8)){ if(fits(2)) kcal=u16(dv,o); o+=5; }    // total energy (+ per hour, per min)
+  if(has(9)) o+=1; if(has(10)) o+=1;                 // heart rate, METs
+  if(has(11)){ if(fits(2)) el=u16(dv,o); o+=2; }     // elapsed time (s)
+  if(spm!=null) live.spm=spm;
+  if(el!=null) ftms.hasTime=true;
+  // No elapsed time from the console? Count time ourselves while the distance is moving.
+  if(!ftms.hasTime && dist!=null){
+    const now=Date.now();
+    if(ftms.lastDist!=null && dist>ftms.lastDist && now-ftms.lastTs<5000) ftms.synth+=(now-ftms.lastTs)/1000;
+    ftms.lastTs=now; ftms.lastDist=dist;
+    el=ftms.synth;
+  }
+  onTimeDist(el, dist);
+  if(kcal!=null && kcal!==0xFFFF) onCals(kcal);
+  if(strokes!=null) onStrokes(strokes);
+}
+
 /* ---------- Bluetooth ---------- */
 let dev=null, reconnecting=false, retry=0, simTimer=null;
 function setStatus(kind,text){
@@ -304,13 +348,19 @@ function setStatus(kind,text){
   $('btPill').title = text;
   const linked = kind==='ok' || kind==='sim' || (kind==='warn' && dev && dev.gatt && dev.gatt.connected);
   $('btnConnect').hidden = linked;
-  $('btnConnect2').textContent = linked && kind!=='sim' ? 'Reconnect PM5' : 'Connect PM5';
+  $('btnConnect2').textContent = (linked && kind!=='sim' ? 'Reconnect ' : 'Connect ')+ergLabel();
+  $('btnConnect').textContent='Connect '+ergLabel(); $('btnBannerConnect').textContent='Connect '+ergLabel();
 }
+const isC2 = () => (S.ergType||'c2')==='c2';
+const ergLabel = () => isC2() ? 'PM5' : 'rower';
 async function connect(){
   if(simTimer) stopSim();
   if(!navigator.bluetooth){ toast('No Web Bluetooth here. Use Chrome (Android, Windows, Mac, ChromeOS) or Bluefy on iPad.'); return; }
   try{
-    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'PM5'}],optionalServices:[UUID('0010'),UUID('0020'),UUID('0030')]});
+    dev = isC2()
+      ? await navigator.bluetooth.requestDevice({filters:[{namePrefix:'PM5'}],optionalServices:[UUID('0010'),UUID('0020'),UUID('0030')]})
+      : await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0x1826,0x180a]});
+    ftms={hasTime:false,lastTs:0,lastDist:null,synth:0};
     dev.addEventListener('gattserverdisconnected', onDisconnect);
     await gattSetup();
   }catch(e){ if(e.name!=='NotFoundError'){ setStatus('err','Connect failed'); toast(e.message); } }
@@ -318,6 +368,7 @@ async function connect(){
 async function gattSetup(){
   setStatus('warn','Connecting…');
   const server=await dev.gatt.connect();
+  if(!isC2()) return ftmsSetup(server);
   const svc=await server.getPrimaryService(UUID('0030'));
   try{ const rate=await svc.getCharacteristic(UUID('0034')); await rate.writeValue(new Uint8Array([1])); }catch(e){}
   const map={'0031':pGeneral,'0032':pAdd1,'0033':pAdd2,'0035':pStroke};
@@ -331,12 +382,29 @@ async function gattSetup(){
   retry=0; reconnecting=false; hideBanner();
   setStatus('ok', dev.name||'PM5');
 }
+async function ftmsSetup(server){
+  let svc;
+  try{ svc=await server.getPrimaryService(0x1826); }
+  catch(e){
+    try{ dev.gatt.disconnect(); }catch(_){}
+    dev=null; setStatus('err','Not supported');
+    toast("This rower doesn't share standard rower data. Run the Bluetooth check in Settings and send the results.");
+    return;
+  }
+  const c=await svc.getCharacteristic(0x2AD1);
+  c.addEventListener('characteristicvaluechanged', e=>{ live.lastPkt=Date.now(); pFtmsRower(e.target.value); });
+  await c.startNotifications();
+  // Some consoles only stream after an app "takes control". Harmless if not needed.
+  try{ const cp=await svc.getCharacteristic(0x2AD9); await cp.startNotifications(); await cp.writeValue(new Uint8Array([0x00])); await cp.writeValue(new Uint8Array([0x07])); }catch(e){}
+  retry=0; reconnecting=false; hideBanner();
+  setStatus('ok', dev.name||'Rower');
+}
 function onDisconnect(){
   if(reconnecting||!dev) return;
   reconnecting=true;
   const wait=Math.min(20000,1000*Math.pow(2,retry++));
-  setStatus('warn',`Lost PM5 – retrying in ${Math.round(wait/1000)}s`);
-  setTimeout(async()=>{ try{ await gattSetup(); toast('PM5 reconnected'); }catch(e){ reconnecting=false; onDisconnect(); } }, wait);
+  setStatus('warn',`Lost ${ergLabel()} – retrying in ${Math.round(wait/1000)}s`);
+  setTimeout(async()=>{ try{ await gattSetup(); toast(`${ergLabel()==='PM5'?'PM5':'Rower'} reconnected`); }catch(e){ reconnecting=false; onDisconnect(); } }, wait);
 }
 
 /* ---------- Simulator ---------- */
@@ -445,7 +513,7 @@ function render(){
   $('btnPause').classList.toggle('resume', !!S.paused);
   if(!$('btnPause').dataset.armed) $('btnPause').textContent = S.paused ? '▶ Resume' : '⏸ Pause';
   if(dev && dev.gatt && dev.gatt.connected && !simTimer){
-    if(live.lastPkt && now-live.lastPkt>10000) setStatus('warn','Connected – no data (row or wake the PM5)');
+    if(live.lastPkt && now-live.lastPkt>10000) setStatus('warn',`Connected – no data (row or wake the ${ergLabel()})`);
     else setStatus('ok', dev.name||'PM5');
   }
 
@@ -622,11 +690,81 @@ $('btnReset').onclick=e=>confirmTap(e.target,'Tap again to erase all',()=>{
   renderSettings(); dirty(); save(); render(); updateRace(); toast('Reset. Names and colors kept.');
 });
 
+/* ---------- Erg type ---------- */
+$('ergType').value = S.ergType||'c2';
+$('ergType').onchange = e=>{
+  S.ergType=e.target.value;
+  S.last={dist:null,time:null,cals:null,strokes:null};   // new machine, new counters
+  try{ if(dev && dev.gatt.connected){ const d=dev; dev=null; d.gatt.disconnect(); } }catch(_){}
+  setStatus('','Not connected'); dirty(); save();
+  toast(`Set to ${isC2()?'Concept2 PM5':'other rower'}. Tap Connect ${ergLabel()}.`);
+};
+
+/* ---------- Bluetooth check: list everything a device shares ---------- */
+const DIAG_SERVICES=[0x1826,0x180d,0x180a,0x180f,0x1818,0x1816,0x1814,0x1800,0x1801,0x1805,
+  0xfff0,0xffe0,0xffe5,0xff00,0xfee0,0xfe00,0xfd00,0xffb0,0xffa0,0xfef5,
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e','49535343-fe7d-4ae5-8fa9-9fafd205e455','0000ae30-0000-1000-8000-00805f9b34fb',
+  UUID('0000'),UUID('0010'),UUID('0020'),UUID('0030'),UUID('0080')];
+const SVC_NAMES={'1826':'Fitness Machine (FTMS)','180d':'Heart Rate','180a':'Device Information','180f':'Battery','1818':'Cycling Power','1816':'Cycling Speed/Cadence','1814':'Running Speed/Cadence','1800':'Generic Access','1801':'Generic Attribute'};
+const CHR_NAMES={'2ad1':'Rower Data','2acc':'Fitness Machine Feature','2ad9':'Fitness Machine Control Point','2ada':'Fitness Machine Status','2ad3':'Training Status','2ad2':'Indoor Bike Data','2acd':'Treadmill Data','2a37':'Heart Rate Measurement','2a29':'Manufacturer','2a24':'Model Number','2a25':'Serial Number','2a26':'Firmware','2a27':'Hardware','2a28':'Software','2a19':'Battery Level','2a00':'Device Name'};
+const short=u=>{ const m=/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/.exec(u); return m?m[1]:u; };
+const hex=dv=>Array.from(new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength)).map(b=>b.toString(16).padStart(2,'0')).join(' ');
+const ascii=dv=>{ const t=new TextDecoder().decode(dv); return /^[\x20-\x7e]+$/.test(t.replace(/\0+$/,''))?t.replace(/\0+$/,''):''; };
+let diagRunning=false;
+function dlog(line){ const el=$('diagLog'); el.hidden=false; el.textContent+=line+'\n'; el.scrollTop=el.scrollHeight; }
+async function runDiag(){
+  if(diagRunning) return;
+  if(!navigator.bluetooth){ toast('No Web Bluetooth in this browser.'); return; }
+  $('diagLog').textContent=''; $('btnDiagCopy').hidden=$('btnDiagSave').hidden=true;
+  let d;
+  try{ d=await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:DIAG_SERVICES}); }
+  catch(e){ if(e.name!=='NotFoundError') toast(e.message); return; }
+  diagRunning=true; $('btnDiag').textContent='Checking…';
+  const subs=[];
+  try{
+    dlog(`Row24 Bluetooth check · ${new Date().toLocaleString()}`);
+    dlog(`Device: "${d.name||'(no name)'}"`);
+    const server=await d.gatt.connect(); dlog('Connected.');
+    const svcs=await server.getPrimaryServices();
+    dlog(`Services found: ${svcs.length}`);
+    let ftmsRower=false;
+    for(const sv of svcs){
+      const su=short(sv.uuid); dlog(`\n■ Service ${su}${SVC_NAMES[su]?' · '+SVC_NAMES[su]:''}`);
+      let chars=[]; try{ chars=await sv.getCharacteristics(); }catch(e){ dlog('  (could not list characteristics)'); }
+      for(const c of chars){
+        const cu=short(c.uuid), p=c.properties;
+        const props=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>p[k]).join(',');
+        if(cu==='2ad1') ftmsRower=true;
+        let line=`  • ${cu}${CHR_NAMES[cu]?' · '+CHR_NAMES[cu]:''} [${props}]`;
+        if(p.read){ try{ const v=await c.readValue(); const a=ascii(v); line+=` = ${hex(v)}${a?`  "${a}"`:''}`; }catch(e){ line+=' (read blocked)'; } }
+        dlog(line);
+        if(p.notify||p.indicate){
+          const rec={cu, n:0};
+          const h=e=>{ rec.n++; if(rec.n<=4) dlog(`    ↳ ${cu} data #${rec.n}: ${hex(e.target.value)}`); };
+          try{ c.addEventListener('characteristicvaluechanged',h); await c.startNotifications(); subs.push({c,h,rec}); }catch(e){ dlog(`    (could not subscribe: ${e.message})`); }
+        }
+      }
+    }
+    dlog(`\nListening 20 s — row now…`);
+    await new Promise(r=>setTimeout(r,20000));
+    dlog(`\nPackets received: ${subs.map(x=>`${x.rec.cu}=${x.rec.n}`).join(', ')||'none'}`);
+    dlog(ftmsRower ? 'RESULT: Standard rower data (FTMS) found. Set "Rowing machine" to Other rower and connect.'
+                   : 'RESULT: No standard rower data. Send these results to Claude.');
+  }catch(e){ dlog(`\nError: ${e.message}`); }
+  for(const x of subs){ try{ x.c.removeEventListener('characteristicvaluechanged',x.h); await x.c.stopNotifications(); }catch(_){} }
+  try{ d.gatt.disconnect(); }catch(_){}
+  diagRunning=false; $('btnDiag').textContent='Run check';
+  $('btnDiagCopy').hidden=$('btnDiagSave').hidden=false;
+}
+$('btnDiag').onclick=runDiag;
+$('btnDiagCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('diagLog').textContent); toast('Copied'); }catch(e){ toast('Copy blocked. Use Download instead.'); } };
+$('btnDiagSave').onclick=()=>download(`row24-bluetooth-check-${Date.now()}.txt`, $('diagLog').textContent, 'text/plain');
+
 /* ---------- Restart recovery ---------- */
 function hideBanner(){ $('restoreBanner').hidden=true; }
 if(restored){
   const who = S.active ? ` <b>${esc(nameOf(S.active.rowerId))}</b> is still on the erg.` : '';
-  $('restoreMsg').innerHTML = `Picked up where you left off (last saved ${clock(S.savedAt)}).${who} Tap Connect PM5 to resume. Meters rowed while the app was closed are added once it reconnects.`;
+  $('restoreMsg').innerHTML = `Picked up where you left off (last saved ${clock(S.savedAt)}).${who} Tap Connect ${ergLabel()} to resume. Meters rowed while the app was closed are added once it reconnects.`;
   $('restoreBanner').hidden=false;
 }
 $('btnBannerConnect').onclick=connect;

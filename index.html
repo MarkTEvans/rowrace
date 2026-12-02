@@ -188,6 +188,18 @@ body.captain .lane.cap .tag{margin-right:118px}
 @media (prefers-reduced-motion:reduce){.hearts span,.sparkles span{animation:none;opacity:.8}}
 .capt{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:6px;cursor:pointer}
 .capt input{width:20px;height:20px;accent-color:#ff6ad5}
+
+/* settings options */
+.opt{display:flex;align-items:flex-start;gap:10px;font-size:15px;margin:6px 0 10px;cursor:pointer;line-height:1.35}
+.opt input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--accent)}
+.opt .muted{font-size:12px}
+/* connection alarm */
+.alarm{position:fixed;inset:0;z-index:45;pointer-events:none;animation:alarmEdge 1s steps(2,jump-none) infinite}
+@keyframes alarmEdge{0%{box-shadow:inset 0 0 0 12px #ff2a3d}100%{box-shadow:inset 0 0 0 12px rgba(255,42,61,.15)}}
+.alarm-box{pointer-events:auto;position:absolute;left:50%;top:22%;transform:translateX(-50%);width:min(560px,90vw);background:#2a0a10;border:2px solid #ff2a3d;border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:8px;box-shadow:0 20px 60px #000c;color:#ffe3e6}
+.alarm-box b{font-size:24px;color:#fff}
+.alarm-box span{font-size:16px;line-height:1.4}
+.alarm-box .btnrow{margin-top:6px}
 </style>
 </head>
 <body>
@@ -253,6 +265,10 @@ body.captain .lane.cap .tag{margin-right:118px}
   <div class="btnrow"><button id="btnDiag">Run check</button><button id="btnDiagCopy" hidden>Copy results</button><button id="btnDiagSave" hidden>Download results</button></div>
   <pre id="diagLog" hidden></pre>
 
+  <h3>Options</h3>
+  <label class="opt"><input type="checkbox" data-opt="alarm"> Connection alarm <span class="muted">· flashes if no erg data for 30 s or no meters for 60 s while someone is rowing</span></label>
+  <label class="opt"><input type="checkbox" data-opt="sound"> Alarm sound</label>
+
   <h3>Rowers</h3>
   <div id="rowerInputs"></div>
 
@@ -274,6 +290,12 @@ body.captain .lane.cap .tag{margin-right:118px}
   <p class="muted">This screen: <code id="screenInfo"></code></p>
 </aside>
 
+<div class="alarm" id="alarm" hidden>
+  <div class="alarm-box">
+    <b id="alarmTitle"></b><span id="alarmMsg"></span>
+    <div class="btnrow"><button class="primary" id="alarmReconnect">Reconnect</button><button id="alarmSnooze">Snooze 5 min</button></div>
+  </div>
+</div>
 <div id="toast"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 
 <script>
@@ -332,8 +354,10 @@ function delta(key, val){
   return val>=l ? val-l : val;     // counter dropped = PM reset; count from zero
 }
 const target = () => S.active || S.unassigned;
+let lastMeterAt=0;
 function onTimeDist(t,d){
   const dt = t==null ? 0 : delta('time',t), dd = d==null ? 0 : delta('dist',d);
+  if(dd>0) lastMeterAt=Date.now();
   if(dt<=0 && dd<=0) return;
   if(S.paused) return;
   const tg=target(); tg.time+=dt; tg.meters+=dd;
@@ -504,7 +528,7 @@ function tapIn(id){
     startSession(id);
     msg = prev ? `${prevName} → ${nameOf(id)}` : `${nameOf(id)} is rowing`;
   }
-  lastUndo=undo;
+  lastUndo=undo; grace();
   toast(msg, ()=>doUndo(undo));
   dirty(); save(); render(); updateRace();
 }
@@ -591,6 +615,7 @@ function elapsedSec(now){
   return (now-S.challengeStart-pausedMs)/1000;
 }
 function togglePause(){
+  grace();
   if(S.paused){ S.pausedMs=(S.pausedMs||0)+(Date.now()-S.paused); S.paused=null; toast('Resumed'); }
   else { S.paused=Date.now(); toast('Paused. Clock stopped and meters are not counting.'); }
   dirty(); save(); render(); updateRace();
@@ -738,15 +763,15 @@ $('btnBackup').onclick=()=>{ save(); download(`row24-backup-${Date.now()}.json`,
 $('btnRestore').onclick=()=>$('fileRestore').click();
 $('fileRestore').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
-  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
+  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); S.opt=Object.assign({alarm:true,sound:true},S.opt||{}); renderOpts(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
   catch(_){ toast('That file is not a valid backup'); }
   e.target.value='';
 };
 $('btnReset').onclick=e=>confirmTap(e.target,'Tap again to erase all',()=>{
   const keep=S.rowers.map(r=>({name:r.name,color:r.color}));
-  const capId=S.captainId, capUn=S.captainUnlocked, erg=S.ergType;
+  const capId=S.captainId, capUn=S.captainUnlocked, erg=S.ergType, opts=S.opt;
   S=fresh(); S.rowers.forEach((r,i)=>Object.assign(r,keep[i]));
-  S.captainId=capId; S.captainUnlocked=capUn; S.ergType=erg;
+  S.captainId=capId; S.captainUnlocked=capUn; S.ergType=erg; S.opt=opts;
   simV={t:0,d:0,c:0,s:0}; lastUndo=null;
   renderSettings(); dirty(); save(); render(); updateRace(); toast('Reset. Names and colors kept.');
 });
@@ -858,7 +883,62 @@ try{ navigator.storage && navigator.storage.persist && navigator.storage.persist
 
 setStatus('','Not connected');   // labels the Connect buttons for the saved machine type
 buildTrack(); renderSettings(); render(); updateRace();
-setInterval(()=>{ render(); updateRace(); }, 1000);
+/* ---------- Options ---------- */
+S.opt = Object.assign({alarm:true, sound:true}, S.opt||{});
+const opt = k => !!(S.opt && S.opt[k]);
+function renderOpts(){ document.querySelectorAll('[data-opt]').forEach(i=>i.checked=opt(i.dataset.opt)); }
+document.querySelector('#drawer').addEventListener('change', e=>{
+  const k=e.target.dataset && e.target.dataset.opt; if(!k) return;
+  S.opt[k]=e.target.checked; dirty(); save(); checkAlarm();
+});
+renderOpts();
+
+/* ---------- Connection alarm ---------- */
+// Fires only while someone is on the erg and the challenge isn't paused.
+const NO_DATA_S=30, NO_METERS_S=60;
+let graceUntil=Date.now()+NO_DATA_S*1000, snoozeUntil=0, alarmOn=false, beepAt=0, audio=null;
+function grace(){ graceUntil=Date.now()+NO_DATA_S*1000; }
+document.addEventListener('pointerdown', ()=>{ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)(); if(audio.state==='suspended') audio.resume(); }catch(e){} }, {passive:true});
+function beep(){
+  if(!audio || !opt('sound')) return;
+  try{
+    const t=audio.currentTime;
+    [0,0.3].forEach(off=>{ const o=audio.createOscillator(), g=audio.createGain(); o.type='square'; o.frequency.value=880;
+      g.gain.setValueAtTime(0.0001,t+off); g.gain.exponentialRampToValueAtTime(0.25,t+off+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+off+0.22);
+      o.connect(g).connect(audio.destination); o.start(t+off); o.stop(t+off+0.25); });
+  }catch(e){}
+}
+function checkAlarm(){
+  const now=Date.now();
+  let title=null, msg='';
+  if(opt('alarm') && S.active && !S.paused && now>graceUntil && now>snoozeUntil){
+    const since = Math.max(live.lastPkt||0, graceUntil-NO_DATA_S*1000);
+    const linked = simTimer || (dev && dev.gatt && dev.gatt.connected);
+    if(now-since > NO_DATA_S*1000){
+      title = linked ? 'No data from the erg' : 'Erg not connected';
+      msg = linked ? `Nothing received for ${Math.round((now-since)/1000)} s. Wake the monitor (press a button or take a stroke) or tap Reconnect.`
+                   : `${nameOf(S.active.rowerId)} is on, but the erg isn't connected. Tap Reconnect. Nothing rowed is lost: it's added once it reconnects.`;
+    } else if(now - Math.max(lastMeterAt, graceUntil-NO_DATA_S*1000) > NO_METERS_S*1000){
+      title='No meters counting';
+      msg=`${nameOf(S.active.rowerId)} is on, but no meters for ${Math.round((now-Math.max(lastMeterAt,graceUntil-NO_DATA_S*1000))/1000)} s. Still rowing? Check the monitor, or pause if you're on a break.`;
+    }
+  }
+  alarmOn=!!title; $('alarm').hidden=!alarmOn;
+  if(alarmOn){
+    $('alarmTitle').textContent='⚠ '+title; $('alarmMsg').textContent=msg;
+    $('alarmReconnect').hidden = title==='No meters counting';
+    if(now-beepAt>3000){ beepAt=now; beep(); }
+  }
+}
+$('alarmSnooze').onclick=()=>{ snoozeUntil=Date.now()+5*60000; checkAlarm(); toast('Alarm snoozed for 5 minutes'); };
+$('alarmReconnect').onclick=async()=>{
+  grace();
+  if(dev){ try{ await gattSetup(); toast('Reconnected'); }catch(e){ connect(); } }
+  else connect();
+  checkAlarm();
+};
+
+setInterval(()=>{ render(); updateRace(); checkAlarm(); }, 1000);
 }
 </script>
 </body>

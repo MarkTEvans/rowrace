@@ -193,6 +193,11 @@ body.captain .lane.cap .tag{margin-right:118px}
 .opt{display:flex;align-items:flex-start;gap:10px;font-size:15px;margin:6px 0 10px;cursor:pointer;line-height:1.35}
 .opt input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--accent)}
 .opt .muted{font-size:12px}
+/* night mode: a warm dimming layer over the dashboard (settings, alarms and messages stay bright) */
+.nightveil{position:fixed;inset:0;z-index:20;pointer-events:none;background:rgba(40,14,0,.5);opacity:0;transition:opacity 2s}
+body.night .nightveil{opacity:1}
+.nightTimes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin:0 0 0 32px}
+.nightTimes input{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 8px;color:var(--text);font-size:16px;color-scheme:dark}
 /* connection alarm */
 .alarm{position:fixed;inset:0;z-index:45;pointer-events:none;animation:alarmEdge 1s steps(2,jump-none) infinite}
 @keyframes alarmEdge{0%{box-shadow:inset 0 0 0 12px #ff2a3d}100%{box-shadow:inset 0 0 0 12px rgba(255,42,61,.15)}}
@@ -266,8 +271,11 @@ body.captain .lane.cap .tag{margin-right:118px}
   <pre id="diagLog" hidden></pre>
 
   <h3>Options</h3>
-  <label class="opt"><input type="checkbox" data-opt="alarm"> Connection alarm <span class="muted">· flashes if no erg data for 30 s or no meters for 60 s while someone is rowing</span></label>
+  <label class="opt"><input type="checkbox" data-opt="alarm"> <span>Connection alarm<span class="muted" style="display:block">flashes if no erg data for 30 s or no meters for 60 s while someone is rowing</span></span></label>
   <label class="opt"><input type="checkbox" data-opt="sound"> Alarm sound</label>
+  <label class="opt"><input type="checkbox" data-opt="night"> <span>Night mode<span class="muted" style="display:block">dims the screen with a warm tint between these times</span></span></label>
+  <div class="nightTimes">From <input type="time" id="nightStart"> to <input type="time" id="nightEnd"></div>
+  <p class="muted" id="nightStatus" style="margin:4px 0 0"></p>
 
   <h3>Rowers</h3>
   <div id="rowerInputs"></div>
@@ -290,6 +298,7 @@ body.captain .lane.cap .tag{margin-right:118px}
   <p class="muted">This screen: <code id="screenInfo"></code></p>
 </aside>
 
+<div class="nightveil" id="nightveil"></div>
 <div class="alarm" id="alarm" hidden>
   <div class="alarm-box">
     <b id="alarmTitle"></b><span id="alarmMsg"></span>
@@ -763,7 +772,7 @@ $('btnBackup').onclick=()=>{ save(); download(`row24-backup-${Date.now()}.json`,
 $('btnRestore').onclick=()=>$('fileRestore').click();
 $('fileRestore').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
-  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); S.opt=Object.assign({alarm:true,sound:true},S.opt||{}); renderOpts(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
+  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); S.opt=Object.assign({alarm:true,sound:true,night:true,nightStart:'23:00',nightEnd:'05:00'},S.opt||{}); renderOpts(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
   catch(_){ toast('That file is not a valid backup'); }
   e.target.value='';
 };
@@ -884,12 +893,26 @@ try{ navigator.storage && navigator.storage.persist && navigator.storage.persist
 setStatus('','Not connected');   // labels the Connect buttons for the saved machine type
 buildTrack(); renderSettings(); render(); updateRace();
 /* ---------- Options ---------- */
-S.opt = Object.assign({alarm:true, sound:true}, S.opt||{});
+S.opt = Object.assign({alarm:true, sound:true, night:true, nightStart:'23:00', nightEnd:'05:00'}, S.opt||{});
 const opt = k => !!(S.opt && S.opt[k]);
-function renderOpts(){ document.querySelectorAll('[data-opt]').forEach(i=>i.checked=opt(i.dataset.opt)); }
+function renderOpts(){ document.querySelectorAll('[data-opt]').forEach(i=>i.checked=opt(i.dataset.opt)); $('nightStart').value=S.opt.nightStart; $('nightEnd').value=S.opt.nightEnd; checkNight(); }
+/* ---------- Night mode ---------- */
+const mins = hhmm => { const [h,m]=(hhmm||'0:0').split(':').map(Number); return h*60+m; };
+function isNight(){
+  if(!opt('night')) return false;
+  const d=new Date(), now=d.getHours()*60+d.getMinutes(), a=mins(S.opt.nightStart), b=mins(S.opt.nightEnd);
+  if(a===b) return false;
+  return a<b ? (now>=a && now<b) : (now>=a || now<b);     // handles ranges that cross midnight
+}
+function fmtHM(hhmm){ const [h,m]=hhmm.split(':').map(Number); return new Date(2000,0,1,h,m).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); }
+function checkNight(){
+  const on=isNight(); document.body.classList.toggle('night', on);
+  $('nightStatus').textContent = !opt('night') ? 'Night mode is off.' : on ? `Night mode is on now, until ${fmtHM(S.opt.nightEnd)}.` : `Night mode turns on at ${fmtHM(S.opt.nightStart)}.`;
+}
+['nightStart','nightEnd'].forEach(id=>$(id).addEventListener('change', e=>{ if(e.target.value){ S.opt[id]=e.target.value; dirty(); save(); checkNight(); } }));
 document.querySelector('#drawer').addEventListener('change', e=>{
   const k=e.target.dataset && e.target.dataset.opt; if(!k) return;
-  S.opt[k]=e.target.checked; dirty(); save(); checkAlarm();
+  S.opt[k]=e.target.checked; dirty(); save(); checkAlarm(); checkNight();
 });
 renderOpts();
 
@@ -899,8 +922,13 @@ const NO_DATA_S=30, NO_METERS_S=60;
 let graceUntil=Date.now()+NO_DATA_S*1000, snoozeUntil=0, alarmOn=false, beepAt=0, audio=null;
 function grace(){ graceUntil=Date.now()+NO_DATA_S*1000; }
 document.addEventListener('pointerdown', ()=>{ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)(); if(audio.state==='suspended') audio.resume(); }catch(e){} }, {passive:true});
+const alarmSound = new Audio('alarm.mp3'); alarmSound.preload='auto';
 function beep(){
-  if(!audio || !opt('sound')) return;
+  if(!opt('sound')) return;
+  try{ alarmSound.currentTime=0; const p=alarmSound.play(); if(p) p.catch(()=>synthBeep()); }catch(e){ synthBeep(); }
+}
+function synthBeep(){
+  if(!audio) return;
   try{
     const t=audio.currentTime;
     [0,0.3].forEach(off=>{ const o=audio.createOscillator(), g=audio.createGain(); o.type='square'; o.frequency.value=880;
@@ -938,7 +966,7 @@ $('alarmReconnect').onclick=async()=>{
   checkAlarm();
 };
 
-setInterval(()=>{ render(); updateRace(); checkAlarm(); }, 1000);
+setInterval(()=>{ render(); updateRace(); checkAlarm(); checkNight(); }, 1000);
 }
 </script>
 </body>

@@ -402,7 +402,7 @@ async function connect(){
   try{
     dev = isC2()
       ? await navigator.bluetooth.requestDevice({filters:[{namePrefix:'PM5'}],optionalServices:[UUID('0010'),UUID('0020'),UUID('0030')]})
-      : await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0x1826,0x180a]});
+      : await navigator.bluetooth.requestDevice({filters:[{namePrefix:'ROGUE'},{namePrefix:'Rogue'},{services:[0x1826]}],optionalServices:[0x1826,0x180a]});
     ftms={hasTime:false,lastTs:0,lastDist:null,synth:0};
     dev.addEventListener('gattserverdisconnected', onDisconnect);
     await gattSetup();
@@ -856,6 +856,7 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
 }
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 
+setStatus('','Not connected');   // labels the Connect buttons for the saved machine type
 buildTrack(); renderSettings(); render(); updateRace();
 setInterval(()=>{ render(); updateRace(); }, 1000);
 }

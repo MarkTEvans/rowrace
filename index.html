@@ -356,7 +356,7 @@ body.final20 #gClock{transform-origin:left center}
 
   <h3>Challenge</h3>
   <label class="field">Event name<input id="evNameInput" type="text" maxlength="40" placeholder="24-Hour Row Challenge"></label>
-  <label class="field">Challenge length (hours)<input id="durH" type="number" min="1" max="72" step="1"></label>
+  <label class="field">Challenge length (hours)<input id="durH" type="number" min="0.05" max="72" step="any" inputmode="decimal"></label>
   <label class="field">Team goal (meters)<input id="goalInput" type="number" min="1000" step="1000" inputmode="numeric"></label>
   <p class="muted" style="margin:-2px 0 10px">Mid-event changes restart the pace boat from here.</p>
   <div class="btnrow"><button id="btnStartClock">Start clock now</button></div>
@@ -919,7 +919,7 @@ $('rowerInputs').addEventListener('input', e=>{
   if(c!=null) S.rowers[+c].color=e.target.value;
   dirty(); render(); updateRace();
 });
-$('durH').onchange=e=>{ S.durationH=Math.max(1,+e.target.value||24); dirty(); render(); applyEventName(); updateRace(); drawChart(true); };
+$('durH').onchange=e=>{ S.durationH=Math.min(72,Math.max(0.05,+e.target.value||24)); e.target.value=S.durationH; dirty(); render(); applyEventName(); updateRace(); drawChart(true); };
 $('btnPause').onclick=e=>{ if(S.paused) togglePause(); else confirmTap(e.target,'Tap to confirm',togglePause); };
 $('btnStartClock').onclick=e=>confirmTap(e.target,'Restart clock?',()=>{ S.challengeStart=Date.now(); S.paused=null; S.pausedMs=0; dirty(); save(); render(); toast('Challenge clock started'); });
 $('btnCsv').onclick=exportCsv;
@@ -1158,8 +1158,9 @@ $('resClose').onclick=()=>{ $('results').hidden=true; };
 $('btnResults').onclick=()=>showResults(-1);
 
 /* ---------- Event name ---------- */
-function eventName(){ return (S.eventName||'').trim() || `${S.durationH}-Hour Row Challenge`; }
-function applyEventName(){ $('evName').textContent=eventName(); document.title=eventName(); $('evNameInput').placeholder=`${S.durationH}-Hour Row Challenge`; }
+function lengthLabel(){ const h=S.durationH; return h<1 ? `${Math.round(h*60)}-Minute` : `${+h.toFixed(2)}-Hour`; }
+function eventName(){ return (S.eventName||'').trim() || `${lengthLabel()} Row Challenge`; }
+function applyEventName(){ $('evName').textContent=eventName(); document.title=eventName(); $('evNameInput').placeholder=`${lengthLabel()} Row Challenge`; }
 $('evNameInput').value=S.eventName||'';
 $('evNameInput').addEventListener('input', e=>{ S.eventName=e.target.value; applyEventName(); dirty(); });
 applyEventName();

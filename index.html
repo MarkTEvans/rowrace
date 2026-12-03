@@ -98,6 +98,22 @@ h2 .who-tag{display:inline-flex;align-items:center;gap:7px;text-transform:none;l
 .ghostwrap{filter:drop-shadow(0 0 6px rgba(255,255,255,.7));animation:haunt 3.2s ease-in-out infinite}
 @keyframes haunt{0%,100%{opacity:.45}50%{opacity:.8}}
 .tag.ahead{color:var(--good)}
+/* bottom carousel */
+.carousel{display:flex;flex-direction:column}
+.chead{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.chead h2{margin:0}
+.cnav{margin-left:auto;display:flex;align-items:center;gap:10px}
+.cnav button{min-height:34px;width:40px;padding:0;font-size:20px;line-height:1}
+.cdots{display:flex;gap:8px}
+.cdots span{width:10px;height:10px;border-radius:50%;background:#33415f;cursor:pointer}
+.cdots span.on{background:#e9effc}
+.cbody{display:flex;flex-direction:column;touch-action:pan-y}
+.cpage{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.cpage[hidden]{display:none!important}
+.cvbox{flex:1;min-height:260px;position:relative}
+.cvbox canvas{position:absolute;inset:0;display:block}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding-top:2px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 /* leaderboard */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:clamp(13px,2vmin,16px)}
 th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -112,8 +128,9 @@ td.best{color:var(--good);font-weight:700}
 @media (min-width:700px) and (min-height:560px){
   html,body{height:100%;overflow:hidden}
   body{display:flex;flex-direction:column;height:100dvh}
-  main{flex:1;min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto}
-  .race{min-height:0}
+  main{flex:1;min-height:0;grid-template-rows:auto auto minmax(0,1fr)}
+  .carousel{min-height:0}
+  .cbody{flex:1;min-height:0}
   .track{flex:1;min-height:0}
   .lane{flex:1;height:auto;min-height:36px}
   .lane.goal{flex:1.25}
@@ -268,13 +285,18 @@ body.night .nightveil{opacity:1}
     </section>
   </div>
 
-  <section class="card race">
-    <h2>The race</h2>
-    <div class="track" id="track"></div>
-  </section>
-
-  <section class="card">
-    <div class="tw"><table id="board"></table></div>
+  <section class="card carousel">
+    <div class="chead"><h2 id="carTitle">The race</h2>
+      <div class="cnav"><button id="carPrev" aria-label="Previous">‹</button><div class="cdots" id="carDots"></div><button id="carNext" aria-label="Next">›</button></div></div>
+    <div class="cbody" id="carBody">
+      <div class="cpage race">
+        <div class="track" id="track"></div>
+        <div class="tw"><table id="board"></table></div>
+      </div>
+      <div class="cpage chart" hidden><div class="cvbox"><canvas id="chHour"></canvas></div><div class="legend" id="legHour"></div></div>
+      <div class="cpage chart" hidden><div class="cvbox"><canvas id="chGap"></canvas></div></div>
+      <div class="cpage chart" hidden><div class="cvbox"><canvas id="chPace"></canvas></div><div class="legend" id="legPace"></div></div>
+    </div>
   </section>
 </main>
 
@@ -722,6 +744,13 @@ function setGoal(m){
   toast(started ? `Goal set to ${fmtM(m)} m. Pace boat restarted from here.` : `Goal set to ${fmtM(m)} m`);
 }
 const kLabel=m=>Number.isInteger(m/1000)?`${m/1000}K`:`${(m/1000).toFixed(1)}K`;
+function goalGap(){
+  const G=goalState(), dur=S.durationH*3600;
+  const e = S.challengeStart ? Math.min(dur, Math.max(0, elapsedSec(Date.now()))) : 0;
+  const span=Math.max(1, dur-G.baseE);
+  const ghost = G.baseM + (G.meters-G.baseM) * Math.min(1, Math.max(0,(e-G.baseE)/span));
+  const team=group().meters; return {e, ghost, team, diff:team-ghost, dur};
+}
 function updateGoal(){
   const lane=$('goalLane'); if(!lane) return;
   lane.hidden = !!(S.opt && S.opt.goal===false); if(lane.hidden) return;   // on unless switched off
@@ -860,7 +889,7 @@ $('rowerInputs').addEventListener('input', e=>{
   if(c!=null) S.rowers[+c].color=e.target.value;
   dirty(); render(); updateRace();
 });
-$('durH').onchange=e=>{ S.durationH=Math.max(1,+e.target.value||24); dirty(); render(); };
+$('durH').onchange=e=>{ S.durationH=Math.max(1,+e.target.value||24); dirty(); render(); applyEventName(); updateRace(); drawChart(true); };
 $('btnPause').onclick=e=>{ if(S.paused) togglePause(); else confirmTap(e.target,'Tap to confirm',togglePause); };
 $('btnStartClock').onclick=e=>confirmTap(e.target,'Restart clock?',()=>{ S.challengeStart=Date.now(); S.paused=null; S.pausedMs=0; dirty(); save(); render(); toast('Challenge clock started'); });
 $('btnCsv').onclick=exportCsv;
@@ -1158,8 +1187,8 @@ $('resClose').onclick=()=>{ $('results').hidden=true; };
 $('btnResults').onclick=()=>showResults(-1);
 
 /* ---------- Event name ---------- */
-function eventName(){ return (S.eventName||'').trim() || '24-Hour Row Challenge'; }
-function applyEventName(){ $('evName').textContent=eventName(); document.title=eventName(); }
+function eventName(){ return (S.eventName||'').trim() || `${S.durationH}-Hour Row Challenge`; }
+function applyEventName(){ $('evName').textContent=eventName(); document.title=eventName(); $('evNameInput').placeholder=`${S.durationH}-Hour Row Challenge`; }
 $('evNameInput').value=S.eventName||'';
 $('evNameInput').addEventListener('input', e=>{ S.eventName=e.target.value; applyEventName(); dirty(); });
 applyEventName();
@@ -1238,6 +1267,129 @@ function runConfetti(colors, ms, count){
   })(t0);
 }
 checkMilestones(true);   // anything already passed (restarts, restored backups) is marked done without celebrating
+
+/* ---------- Bottom carousel: race + chart pages ---------- */
+const PAGES=['The race','Meters per hour','Gap to goal','Pace & rowing time'];
+let carPage=0, chartAt=0, carTouchedAt=0;
+const CAR_IDLE_MS=30000;   // chart pages fall back to the race after 30 s untouched
+function renderCarNav(){
+  $('carTitle').textContent=PAGES[carPage];
+  $('carDots').innerHTML=PAGES.map((_,i)=>`<span data-p="${i}" class="${i===carPage?'on':''}"></span>`).join('');
+  document.querySelectorAll('.cpage').forEach((el,i)=>el.hidden = i!==carPage);
+}
+function goPage(p){ carPage=(p+PAGES.length)%PAGES.length; carTouchedAt=Date.now(); renderCarNav(); drawChart(true); }
+function carIdle(){ if(carPage!==0 && Date.now()-carTouchedAt>=CAR_IDLE_MS) goPage(0); }
+$('carPrev').onclick=()=>goPage(carPage-1); $('carNext').onclick=()=>goPage(carPage+1);
+$('carDots').addEventListener('click', e=>{ const p=e.target.dataset && e.target.dataset.p; if(p!=null) goPage(+p); });
+let cx0=null, cy0=null;
+$('carBody').addEventListener('pointerdown', e=>{ cx0=e.clientX; cy0=e.clientY; carTouchedAt=Date.now(); });
+$('carBody').addEventListener('pointerup', e=>{ if(cx0==null) return; const dx=e.clientX-cx0, dy=e.clientY-cy0; cx0=null;
+  if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5) goPage(carPage+(dx<0?1:-1)); });
+addEventListener('resize', ()=>drawChart(true));
+
+// shared chart helpers
+function chartCanvas(id){
+  const cv=$(id), box=cv.parentElement, W=box.clientWidth, H=box.clientHeight, dpr=Math.min(2,devicePixelRatio||1);
+  if(!W || !H) return null;
+  cv.width=W*dpr; cv.height=H*dpr; cv.style.width=W+'px'; cv.style.height=H+'px';
+  const x=cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,W,H);
+  return {x,W,H,F:(w,s)=>x.font=`${w} ${s}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`};
+}
+const MUTED='#8b9bbd', GRID='rgba(255,255,255,.08)';
+function allSessions(){ const l=[...S.sessions]; if(S.active) l.push(Object.assign({},S.active,{end:Date.now()})); return l; }
+function spanHours(){ const cs=S.challengeStart; return Math.max(S.durationH, cs ? (Date.now()-cs)/3600e3 : 0); }
+function hourTicks(x,F,X,hours,H){ const step=hours<=8?1:hours<=16?2:hours<=36?2:4; x.fillStyle=MUTED; F('500',12);
+  for(let h=0; h<=hours+1e-6; h+=step){ const t=h?`${h}h`:'Start'; x.fillText(t, X(h)-x.measureText(t).width/2, H-12); } }
+function niceCeil(v){ const p=Math.pow(10,Math.floor(Math.log10(Math.max(v,1)))); return [1,2,2.5,5,10].map(k=>k*p).find(k=>k>=v); }
+function emptyMsg(c,msg){ c.x.fillStyle=MUTED; c.F('500',16); c.x.textAlign='center'; c.x.fillText(msg,c.W/2,c.H/2); c.x.textAlign='left'; }
+
+function drawChart(force){
+  if(carPage===0) return;
+  if(!force && Date.now()-chartAt<5000) return;    // charts refresh every 5 s while showing
+  chartAt=Date.now();
+  if(carPage===1) drawPerHour(); else if(carPage===2) drawGap(); else drawPaceTime();
+}
+
+function drawPerHour(){
+  const c=chartCanvas('chHour'); if(!c) return; const {x,W,H,F}=c;
+  if(!S.challengeStart){ emptyMsg(c,'Starts when the challenge does'); $('legHour').innerHTML=''; return; }
+  const cs=S.challengeStart, hours=Math.ceil(spanHours()), ss=allSessions();
+  const per=Array.from({length:hours},()=>S.rowers.map(()=>0));
+  ss.forEach(s=>{ const a=(s.start-cs)/3600e3, b=(s.end-cs)/3600e3, len=Math.max(b-a,1e-6);
+    for(let h=Math.max(0,Math.floor(a)); h<Math.ceil(b) && h<hours; h++){ const ov=Math.min(b,h+1)-Math.max(a,h); if(ov>0){ const i=S.rowers.findIndex(r=>r.id===s.rowerId); if(i>=0) per[h][i]+=s.meters*ov/len; } } });
+  const L=48, R=W-12, T=18, B=H-34, X=h=>L+(h/hours)*(R-L);
+  const top=niceCeil(Math.max(1000,...per.map(r=>r.reduce((p,q)=>p+q,0)))*1.08);
+  x.strokeStyle=GRID; x.fillStyle=MUTED; F('500',12);
+  for(let i=0;i<=4;i++){ const v=top*i/4, y=B-(v/top)*(B-T); x.beginPath(); x.moveTo(L,y); x.lineTo(R,y); x.stroke(); x.fillText(v>=1000?`${+(v/1000).toFixed(1)}K`:Math.round(v),4,y+4); }
+  hourTicks(x,F,X,hours,H);
+  const slot=(R-L)/hours, bw=slot*0.72;
+  per.forEach((r,h)=>{ let y=B; r.forEach((m,i)=>{ const hh=(m/top)*(B-T); x.fillStyle=S.rowers[i].color; x.fillRect(X(h)+(slot-bw)/2, y-hh, bw, hh); y-=hh; });
+    const tot=r.reduce((p,q)=>p+q,0); if(tot>=500 && slot>22){ x.fillStyle='#e9effc'; F('600',11); const t=`${Math.round(tot/1000)}K`; x.fillText(t, X(h)+slot/2-x.measureText(t).width/2, y-5); } });
+  const nh=(Date.now()-cs)/3600e3; if(nh<hours){ x.strokeStyle='rgba(255,255,255,.5)'; x.setLineDash([4,4]); x.beginPath(); x.moveTo(X(nh),T); x.lineTo(X(nh),B); x.stroke(); x.setLineDash([]); x.fillStyle=MUTED; F('600',12); x.fillText('now',X(nh)+4,T+10); }
+  const tm=S.rowers.map(r=>totals(r.id).meters), all=tm.reduce((a,b)=>a+b,0)||1;
+  $('legHour').innerHTML=S.rowers.map((r,i)=>`<span><i style="background:${r.color}"></i>${esc(r.name)} (${(tm[i]/all*100).toFixed(1)}%)</span>`).join('');
+}
+
+function drawGap(){
+  const c=chartCanvas('chGap'); if(!c) return; const {x,W,H,F}=c;
+  const log=(S.gapLog||[]).slice(), now=goalGap();
+  if(!S.challengeStart || !now){ emptyMsg(c,'Starts when the challenge does'); return; }
+  log.push([now.e, now.diff]);
+  const hours=S.durationH, L=56, R=W-14, T=14, B=H-34, X=e=>L+(Math.min(e/3600,hours)/hours)*(R-L);
+  const steps=[250,500,1000,1500,2000,2500,3000,4000,5000,7500,10000,15000,20000,25000,30000,40000,50000,75000,100000];
+  const m=Math.max(800,...log.map(p=>Math.abs(p[1])))*1.15, step=steps.find(s=>s>=m/2)||m/2, rng=Math.ceil(m/step)*step;
+  const Y=v=>T+(B-T)/2-(v/rng)*((B-T)/2);
+  x.strokeStyle=GRID; x.fillStyle=MUTED; F('500',12);
+  for(let v=-rng; v<=rng+1e-6; v+=step){ x.beginPath(); x.moveTo(L,Y(v)); x.lineTo(R,Y(v)); x.stroke();
+    const t=v===0?'0':`${v>0?'+':'−'}${Math.abs(v)>=1000?+(Math.abs(v)/1000).toFixed(1)+'K':Math.abs(v)}`; x.fillText(t,4,Y(v)+4); }
+  hourTicks(x,F,h=>L+(h/hours)*(R-L),hours,H);
+  x.strokeStyle='rgba(255,255,255,.5)'; x.lineWidth=1.5; x.beginPath(); x.moveTo(L,Y(0)); x.lineTo(R,Y(0)); x.stroke();
+  x.fillStyle='rgba(255,255,255,.55)'; F('700',12); x.fillText('on goal pace',R-x.measureText('on goal pace').width,Y(0)-6);
+  const pts=[[0,0],...log];
+  const area=(sign,col)=>{ x.beginPath(); x.moveTo(X(0),Y(0)); pts.forEach(([e,v])=>x.lineTo(X(e),Y(sign>0?Math.max(0,v):Math.min(0,v)))); x.lineTo(X(pts.at(-1)[0]),Y(0)); x.closePath(); x.fillStyle=col; x.fill(); };
+  area(1,'rgba(74,222,128,.28)'); area(-1,'rgba(255,93,108,.28)');
+  x.lineWidth=2.5; for(let i=1;i<pts.length;i++){ const [e0,v0]=pts[i-1],[e1,v1]=pts[i]; x.strokeStyle=(v0+v1)/2>=0?'#4ade80':'#ff5d6c'; x.beginPath(); x.moveTo(X(e0),Y(v0)); x.lineTo(X(e1),Y(v1)); x.stroke(); }
+  const [le,lv]=pts.at(-1), col=lv>=0?'#4ade80':'#ff5d6c'; x.fillStyle=col; x.beginPath(); x.arc(X(le),Y(lv),5,0,7); x.fill();
+  F('800',16); const lab=`${lv>=0?'+':'−'}${fmtM(Math.abs(lv))} m`, lw=x.measureText(lab).width;
+  x.fillText(lab, Math.min(X(le)+10, R-lw), Y(lv)+(lv>=0?-10:22));
+}
+
+function drawPaceTime(){
+  const c=chartCanvas('chPace'); if(!c) return; const {x,W,H,F}=c;
+  const ss=allSessions(), cs=S.challengeStart||Date.now(), hours=S.durationH;
+  const split=W*0.58, L=52, R=split-16, T=30, B=H-34, X=h=>L+(Math.min(h,hours)/hours)*(R-L);
+  x.fillStyle=MUTED; F('600',12); x.fillText('PACE BY SESSION',L,14); x.fillText('ROWING TIME',split+18,14);
+  x.strokeStyle=GRID; x.beginPath(); x.moveTo(split,4); x.lineTo(split,H-4); x.stroke();
+  const ps=ss.filter(s=>s.meters>=100).map(s=>({h:(s.start-cs)/3600e3, p:paceOf(s), r:s.rowerId}));
+  if(ps.length){
+    let lo=Math.floor((Math.min(...ps.map(q=>q.p))-2)/5)*5, hi=Math.ceil((Math.max(...ps.map(q=>q.p))+2)/5)*5;
+    const st=(hi-lo)>40?10:5, Y=v=>T+(v-lo)/(hi-lo)*(B-T);
+    x.strokeStyle=GRID; x.fillStyle=MUTED; F('500',12);
+    for(let v=lo; v<=hi; v+=st){ x.beginPath(); x.moveTo(L,Y(v)); x.lineTo(R,Y(v)); x.stroke(); x.fillText(fmtPace(v).replace('.0',''),4,Y(v)+4); }
+    hourTicks(x,F,X,hours,H);
+    S.rowers.forEach(r=>{ const q=ps.filter(z=>z.r===r.id); if(!q.length) return; x.strokeStyle=r.color; x.lineWidth=2.5; x.beginPath(); q.forEach((z,i)=>i?x.lineTo(X(z.h),Y(z.p)):x.moveTo(X(z.h),Y(z.p))); x.stroke();
+      q.forEach(z=>{ x.fillStyle=r.color; x.beginPath(); x.arc(X(z.h),Y(z.p),4,0,7); x.fill(); }); });
+  } else { x.fillStyle=MUTED; F('500',15); x.textAlign='center'; x.fillText('No sessions yet',(L+R)/2,(T+B)/2); x.textAlign='left'; }
+  // donut of rowing time, names and times inside the slices
+  const tt=S.rowers.map(r=>totals(r.id).time), sum=tt.reduce((a,b)=>a+b,0);
+  const cxD=split+(W-split)/2, cyD=(24+H)/2, ro=Math.min((H-24)/2-6,(W-split)/2-14), ri=ro*0.5;
+  const ftT=s=>{ s=Math.round(s); return `${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,'0')}`; };
+  if(sum<1){ x.strokeStyle='rgba(255,255,255,.12)'; x.lineWidth=ro-ri; x.beginPath(); x.arc(cxD,cyD,(ro+ri)/2,0,7); x.stroke(); }
+  else{ let a0=-Math.PI/2; tt.forEach((v,i)=>{ if(v<=0) return; const a1=a0+v/sum*Math.PI*2, col=S.rowers[i].color;
+      x.beginPath(); x.arc(cxD,cyD,ro,a0,a1); x.arc(cxD,cyD,ri,a1,a0,true); x.closePath(); x.fillStyle=col; x.fill(); x.strokeStyle='#111a2d'; x.lineWidth=3; x.stroke();
+      if(a1-a0>0.35){ const am=(a0+a1)/2, rm=(ro+ri)/2, tx=cxD+Math.cos(am)*rm, ty=cyD+Math.sin(am)*rm;
+        x.textAlign='center'; x.fillStyle=ink(col); fitText(x,S.rowers[i].name,(ro-ri)*1.6,15,'800'); x.fillText(S.rowers[i].name,tx,ty-2); F('600',13); x.fillText(ftT(v),tx,ty+15); x.textAlign='left'; }
+      a0=a1; }); }
+  $('legPace').innerHTML=S.rowers.map(r=>`<span><i style="background:${r.color}"></i>${esc(r.name)}</span>`).join('');
+}
+
+// gap history: saved every 2 minutes so the chart keeps its shape (goal changes start the gap fresh from 0)
+function logGap(){
+  if(!S.challengeStart || S.paused) return; const g=goalGap(); if(!g) return;
+  S.gapLog=S.gapLog||[]; const last=S.gapLog.at(-1);
+  if(!last || g.e-last[0]>=120){ S.gapLog.push([Math.round(g.e), Math.round(g.diff)]); dirty(); }
+}
+renderCarNav();
 
 /* ---------- Restart recovery ---------- */
 function hideBanner(){ $('restoreBanner').hidden=true; }
@@ -1338,7 +1490,7 @@ $('alarmReconnect').onclick=async()=>{
   checkAlarm();
 };
 
-setInterval(()=>{ render(); updateRace(); checkAlarm(); checkNight(); checkResults(); checkMilestones(false); }, 1000);
+setInterval(()=>{ render(); updateRace(); checkAlarm(); checkNight(); checkResults(); checkMilestones(false); logGap(); drawChart(false); carIdle(); }, 1000);
 }
 </script>
 </body>

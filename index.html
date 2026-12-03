@@ -473,13 +473,13 @@ function onTimeDist(t,d){
   const dt = t==null ? 0 : delta('time',t), dd = d==null ? 0 : delta('dist',d);
   if(dd>0) lastMeterAt=Date.now();
   if(dt<=0 && dd<=0) return;
-  if(S.paused) return;
+  if(S.paused || timeUp()) return;
   const tg=target(); tg.time+=dt; tg.meters+=dd;
   if(live.spm>0){ tg.spmW+=live.spm*dt; tg.spmT+=dt; }
   dirty();
 }
-function onCals(c){ const dc=delta('cals',c); if(dc>0 && !S.paused){ target().cals+=dc; dirty(); } }
-function onStrokes(n){ const ds=delta('strokes',n); if(ds>0 && !S.paused){ target().strokes+=ds; dirty(); } }
+function onCals(c){ const dc=delta('cals',c); if(dc>0 && !S.paused && !timeUp()){ target().cals+=dc; dirty(); } }
+function onStrokes(n){ const ds=delta('strokes',n); if(ds>0 && !S.paused && !timeUp()){ target().strokes+=ds; dirty(); } }
 
 /* ---------- PM5 packet parsers (Concept2 PM5 Bluetooth spec) ---------- */
 const u16=(dv,o)=>dv.getUint8(o)|dv.getUint8(o+1)<<8;
@@ -629,6 +629,7 @@ const SNAP_KEYS=['active','sessions','unassigned','carry','challengeStart'];
 const snapshot=()=>JSON.parse(JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k=>[k,S[k]]))));
 
 function tapIn(id){
+  if(timeUp()){ toast('Time’s up! The challenge is over.'); return; }
   if(S.paused){ toast('Paused. Tap Resume first.'); return; }
   requestWake();
   const prev=S.active, prevName=prev?nameOf(prev.rowerId):null;
@@ -682,7 +683,7 @@ function render(){
   const dur=S.durationH*3600;
   if(S.challengeStart){
     const el=elapsedSec(now);
-    $('gClock').textContent = fmtT(Math.max(0,dur-el));
+    $('gClock').textContent = fmtT(Math.max(0,Math.ceil(dur-el)));
     $('gClockSub').textContent = el>=dur ? 'Time! Challenge complete 🎉' : S.paused ? 'Paused. Meters are not counting.' : '\u00a0';
   } else {
     $('gClock').textContent=fmtT(dur);
@@ -1389,6 +1390,7 @@ const finaleSong=new Audio('finale.mp3'); finaleSong.preload='auto';
 finaleSong.addEventListener('ended', ()=>{ $('btnSong').hidden=true; });
 $('btnSong').onclick=()=>{ try{ finaleSong.pause(); finaleSong.currentTime=0; }catch(e){} $('btnSong').hidden=true; };
 let cdLast=null;
+function timeUp(){ return !!S.challengeStart && remainingSec()<=0; }
 function remainingSec(){ return S.challengeStart ? S.durationH*3600 - elapsedSec(Date.now()) : null; }
 function checkFinale(){
   const rem=remainingSec();
@@ -1402,7 +1404,7 @@ function checkFinale(){
   } else if(!(rem!=null && rem<=0 && !S.finaleDone)) { $('countdown').hidden=true; cdLast=null; }
   // time's up (once)
   if(S.challengeStart && rem!=null && rem<=0 && !S.finaleDone){
-    S.finaleDone=true; S.resultsShown=true; dirty(); save();
+    closeActive(); S.finaleDone=true; S.resultsShown=true; dirty(); save(); render(); updateRace();
     $('countdown').hidden=true;
     const box=$('cbox'); box.className='cbox team'; $('cEmoji').textContent='🏁'; $('cTitle').textContent='TIME!';
     $('cSub').textContent=`${fmtM(group().meters)} m as a team`;
@@ -1412,6 +1414,11 @@ function checkFinale(){
     setTimeout(()=>{ $('celebrate').hidden=true; cancelAnimationFrame(confettiRAF); celebBusy=false; if(opt('results')) showResults(); setTimeout(nextCelebration,400); }, 7000);
   }
 }
+// fast tick in the final seconds so the clock and countdown change together and never skip
+setInterval(()=>{
+  const rem=remainingSec();
+  if(rem!=null && rem<=15 && rem>-2 && !S.paused){ $('gClock').textContent=fmtT(Math.max(0,Math.ceil(rem))); checkFinale(); }
+}, 100);
 // opening the app after the end (restart) shouldn't replay the finale
 if(S.challengeStart && remainingSec()<=0 && !S.finaleDone){ S.finaleDone=true; dirty(); }
 

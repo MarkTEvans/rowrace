@@ -198,6 +198,11 @@ body.captain .lane.cap .tag{margin-right:118px}
 body.night .nightveil{opacity:1}
 .nightTimes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin:0 0 0 32px}
 .nightTimes input{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 8px;color:var(--text);font-size:16px;color-scheme:dark}
+/* results screen */
+.results{position:fixed;inset:0;z-index:46;background:rgba(3,6,14,.88);display:flex;align-items:center;justify-content:center;padding:16px}
+.results[hidden]{display:none!important}
+.rbox{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%;max-height:100%}
+.rbox img{max-width:100%;max-height:calc(100dvh - 110px);border-radius:14px;box-shadow:0 20px 60px #000a}
 /* connection alarm */
 .alarm{position:fixed;inset:0;z-index:45;pointer-events:none;animation:alarmEdge 1s steps(2,jump-none) infinite}
 @keyframes alarmEdge{0%{box-shadow:inset 0 0 0 12px #ff2a3d}100%{box-shadow:inset 0 0 0 12px rgba(255,42,61,.15)}}
@@ -273,6 +278,7 @@ body.night .nightveil{opacity:1}
   <h3>Options</h3>
   <label class="opt"><input type="checkbox" data-opt="alarm"> <span>Connection alarm<span class="muted" style="display:block">flashes if no erg data for 30 s or no meters for 60 s while someone is rowing</span></span></label>
   <label class="opt"><input type="checkbox" data-opt="sound"> Alarm sound</label>
+  <label class="opt"><input type="checkbox" data-opt="results"> <span>Show results at the end<span class="muted" style="display:block">pops up the results screen when the clock hits zero</span></span></label>
   <label class="opt"><input type="checkbox" data-opt="night"> <span>Night mode<span class="muted" style="display:block">dims the screen with a warm tint between these times</span></span></label>
   <div class="nightTimes">From <input type="time" id="nightStart"> to <input type="time" id="nightEnd"></div>
   <p class="muted" id="nightStatus" style="margin:4px 0 0"></p>
@@ -286,6 +292,7 @@ body.night .nightveil{opacity:1}
 
   <h3>Data</h3>
   <div class="btnrow">
+    <button id="btnResults" class="primary">Show results</button>
     <button id="btnCsv">Export CSV</button>
     <button id="btnBackup">Download backup</button>
     <button id="btnRestore">Restore backup</button>
@@ -299,6 +306,11 @@ body.night .nightveil{opacity:1}
 </aside>
 
 <div class="nightveil" id="nightveil"></div>
+<div class="results" id="results" hidden>
+  <div class="rbox"><img id="resImg" alt="Challenge results">
+    <div class="btnrow"><button class="primary" id="resSave">Save image</button><button id="resShare">Share</button><button id="resClose">Close</button></div>
+  </div>
+</div>
 <div class="alarm" id="alarm" hidden>
   <div class="alarm-box">
     <b id="alarmTitle"></b><span id="alarmMsg"></span>
@@ -772,7 +784,7 @@ $('btnBackup').onclick=()=>{ save(); download(`row24-backup-${Date.now()}.json`,
 $('btnRestore').onclick=()=>$('fileRestore').click();
 $('fileRestore').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
-  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); S.opt=Object.assign({alarm:true,sound:true,night:true,nightStart:'23:00',nightEnd:'05:00'},S.opt||{}); renderOpts(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
+  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); S.opt=Object.assign({alarm:true,sound:true,night:true,nightStart:'23:00',nightEnd:'05:00',results:true},S.opt||{}); renderOpts(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
   catch(_){ toast('That file is not a valid backup'); }
   e.target.value='';
 };
@@ -855,6 +867,135 @@ $('btnDiag').onclick=runDiag;
 $('btnDiagCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('diagLog').textContent); toast('Copied'); }catch(e){ toast('Copy blocked. Use Download instead.'); } };
 $('btnDiagSave').onclick=()=>download(`row24-bluetooth-check-${Date.now()}.txt`, $('diagLog').textContent, 'text/plain');
 
+/* ---------- Final results + awards ---------- */
+// Every rower gets at least one award: first one award each (where they stand out most),
+// then the remaining awards go to whoever actually leads that category.
+const AWARDS=[
+  {key:'iron',   emoji:'🫁', name:'Iron Lungs',      desc:'Most total meters',        better:'high', fmt:v=>`${fmtM(v)} m`},
+  {key:'speed',  emoji:'⚡', name:'Speed Demon',     desc:'Fastest average pace',     better:'low',  fmt:v=>`${fmtPace(v)} /500m`},
+  {key:'marathon',emoji:'🏃',name:'Marathon Man',    desc:'Longest single session',   better:'high', fmt:v=>`${fmtM(v)} m in one go`},
+  {key:'rate',   emoji:'🥁', name:'Rate Machine',    desc:'Highest avg stroke rate',  better:'high', fmt:v=>`${v.toFixed(1)} spm avg`},
+  {key:'metro',  emoji:'⏱️', name:'Metronome',       desc:'Steadiest pace',           better:'low',  fmt:v=>`±${v.toFixed(1)} s spread`},
+  {key:'finish', emoji:'💪', name:'Strong Finish',   desc:'Most improved at the end', better:'high', fmt:v=>v>=0?`${v.toFixed(1)} s/500m faster`:`${(-v).toFixed(1)} s/500m slower`},
+  {key:'strokes',emoji:'⚙️', name:'Stroke Machine',  desc:'Most total strokes',       better:'high', fmt:v=>`${fmtM(v)} strokes`},
+  {key:'smooth', emoji:'🌊', name:'Long and Smooth', desc:'Most meters per stroke',   better:'high', fmt:v=>`${v.toFixed(1)} m per stroke`},
+];
+function sessionsOf(id){ const l=S.sessions.filter(s=>s.rowerId===id); if(S.active&&S.active.rowerId===id) l.push(Object.assign({},S.active,{end:Date.now()})); return l; }
+function challengeWindow(){
+  const cs=S.challengeStart||Date.now(), ce=Math.min(Date.now(), cs+S.durationH*3600e3);
+  const win=Math.min(6*3600e3, (ce-cs)/2);           // 6 h, or half the time so far while testing
+  return {cs, ce, win};
+}
+function awardValues(id){
+  const t=totals(id), ss=sessionsOf(id), v={};
+  if(t.meters>=100){ v.iron=t.meters; v.speed=paceOf(t); }
+  const longest=Math.max(0,...ss.map(s=>s.meters)); if(longest>=100) v.marathon=longest;
+  if(t.spmT>=30) v.rate=t.spmW/t.spmT;
+  const paces=ss.filter(s=>s.meters>=100).map(paceOf);
+  if(paces.length>=3){ const m=paces.reduce((a,b)=>a+b,0)/paces.length; v.metro=Math.sqrt(paces.reduce((a,p)=>a+(p-m)**2,0)/paces.length); }
+  const {cs,ce,win}=challengeWindow();
+  if(win>0){
+    const agg=(a,b)=>{ const o=blank(); ss.filter(s=>s.start>=a && s.start<b).forEach(s=>addInto(o,s)); return o; };
+    const first=agg(cs,cs+win), last=agg(ce-win,ce+1);
+    if(first.meters>=100 && last.meters>=100) v.finish=paceOf(first)-paceOf(last);
+  }
+  if(t.strokes>0) v.strokes=t.strokes;
+  if(t.strokes>=20) v.smooth=t.meters/t.strokes;
+  return v;
+}
+function computeAwards(){
+  // 1) every award goes to its real leader.
+  // 2) anyone left with nothing takes the award they came closest to winning,
+  //    but only from someone who has more than one, and never Iron Lungs or Speed Demon.
+  const ids=S.rowers.map(r=>r.id), vals={}; ids.forEach(id=>vals[id]=awardValues(id));
+  const better=(a,x,y)=> a.better==='high' ? x>y : x<y;
+  const won={}; ids.forEach(id=>won[id]=[]);
+  const holder={};
+  AWARDS.forEach(a=>{ let w=null; ids.forEach(id=>{ const x=vals[id][a.key]; if(x!=null && (w==null || better(a,x,vals[w][a.key]))) w=id; });
+    if(w!=null){ holder[a.key]=w; won[w].push(a); } });
+  const PROTECTED=new Set(['iron','speed']);
+  const gap=(a,id)=>{ const mine=vals[id][a.key], top=vals[holder[a.key]][a.key]; return Math.abs(top-mine)/Math.max(Math.abs(top),1e-6); };
+  const move=(a,to)=>{ const h=holder[a.key]; won[h]=won[h].filter(x=>x!==a); holder[a.key]=to; won[to].push(a); };
+  // cap: nobody keeps more than 3. Their closest-call awards pass to the next best rower with room.
+  const MAX=3;
+  for(let guard=0; guard<20; guard++){
+    const over=ids.find(id=>won[id].length>MAX); if(over==null) break;
+    const ranked = won[over].filter(a=>!PROTECTED.has(a.key)).map(a=>{
+      const runner = ids.filter(id=>id!==over && won[id].length<MAX && vals[id][a.key]!=null)
+                        .sort((x,y)=> better(a,vals[x][a.key],vals[y][a.key]) ? -1 : 1)[0];
+      return runner==null ? null : {a, runner, g:gap(a,runner)};
+    }).filter(Boolean).sort((p,q)=>p.g-q.g);
+    if(!ranked.length) break;
+    move(ranked[0].a, ranked[0].runner);
+  }
+  for(let pass=0; pass<ids.length; pass++){
+    const empty=ids.filter(id=>!won[id].length && AWARDS.some(a=>vals[id][a.key]!=null));
+    if(!empty.length) break;
+    let best=null;   // the closest call across everyone still empty-handed
+    empty.forEach(id=>AWARDS.forEach(a=>{
+      const h=holder[a.key]; if(h==null || h===id || PROTECTED.has(a.key) || vals[id][a.key]==null || won[h].length<2) return;
+      const g=gap(a,id); if(!best || g<best.g) best={id,a,g};
+    }));
+    if(!best) break;
+    move(best.a, best.id);
+  }
+  const out={}; ids.forEach(id=>out[id]=AWARDS.filter(a=>won[id].includes(a)).map(a=>({a, v:vals[id][a.key]})));
+  return out;
+}
+function rr(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function fitText(ctx,txt,max,size,weight='700'){ let s=size; do{ ctx.font=`${weight} ${s}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; s-=1; }while(ctx.measureText(txt).width>max && s>10); }
+function drawResults(){
+  const W=1600,H=1000, c=document.createElement('canvas'); c.width=W; c.height=H;
+  const x=c.getContext('2d'); const F=(w,s)=>x.font=`${w} ${s}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+  const g=x.createLinearGradient(0,0,W,H); g.addColorStop(0,'#0a1120'); g.addColorStop(1,'#13264a'); x.fillStyle=g; x.fillRect(0,0,W,H);
+  const done = S.challengeStart && Date.now() >= S.challengeStart + S.durationH*3600e3 + (S.pausedMs||0);
+  x.fillStyle='#e9effc'; F('800',54); x.fillText('🚣 24-Hour Row Challenge',56,92);
+  x.fillStyle='#8b9bbd'; F('500',26);
+  const day=S.challengeStart?new Date(S.challengeStart).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric',year:'numeric'}):'';
+  x.fillText(done?`Final results · ${day}`:`Results so far · ${new Date().toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'})}`,58,134);
+  // group stats
+  const gr=group(), stats=[['TOTAL METERS',fmtM(gr.meters),'#3dd6c4'],['ROWING TIME',fmtT(gr.time),'#e9effc'],['AVG PACE /500M',fmtPace(paceOf(gr)),'#e9effc']];
+  stats.forEach(([k,v,col],i)=>{ const bx=56+i*505, by=170; x.fillStyle='#17233b'; rr(x,bx,by,483,120,18); x.fill();
+    x.fillStyle='#8b9bbd'; F('600',20); x.fillText(k,bx+26,by+40); x.fillStyle=col; F('800',54); x.fillText(v,bx+26,by+100); });
+  // rower cards
+  const won=computeAwards(), cw=(W-112-3*22)/4;
+  S.rowers.forEach((r,i)=>{
+    const t=totals(r.id), bx=56+i*(cw+22), by=320, bh=640, p=paceOf(t);
+    x.fillStyle='#111a2d'; rr(x,bx,by,cw,bh,22); x.fill();
+    x.save(); rr(x,bx,by,cw,bh,22); x.clip(); x.fillStyle=r.color; x.fillRect(bx,by,cw,12); x.restore();
+    x.fillStyle='#e9effc'; fitText(x,r.name,cw-48,40,'800'); x.fillText(r.name,bx+24,by+66);
+    x.fillStyle=r.color; F('800',50); x.fillText(fmtM(t.meters),bx+24,by+128);
+    x.fillStyle='#8b9bbd'; F('600',22); x.fillText('meters',bx+24,by+160);
+    const lines=[['Rowing time',fmtT(t.time)],['Avg pace',fmtPace(p)],['Avg SPM',t.spmT?(t.spmW/t.spmT).toFixed(1):'–'],['Sessions',String(t.sessions)]];
+    lines.forEach(([k,v],j)=>{ const ly=by+200+j*36; x.fillStyle='#8b9bbd'; F('500',22); x.fillText(k,bx+24,ly);
+      x.fillStyle='#e9effc'; F('700',22); const w=x.measureText(v).width; x.fillText(v,bx+cw-24-w,ly); });
+    // capped at 3 awards per person
+    (won[r.id]||[]).slice(0,5).forEach((aw,j)=>{
+      const ay=by+344+j*58; x.fillStyle='rgba(255,255,255,.06)'; rr(x,bx+16,ay,cw-32,50,13); x.fill();
+      x.strokeStyle=r.color; x.lineWidth=2; rr(x,bx+16,ay,cw-32,50,13); x.stroke();
+      F('400',26); x.fillStyle='#fff'; x.fillText(aw.a.emoji,bx+28,ay+35);
+      x.fillStyle='#fff'; fitText(x,aw.a.name,cw-110,21,'800'); x.fillText(aw.a.name,bx+70,ay+23);
+      x.fillStyle='#aab8d6'; fitText(x,aw.a.fmt(aw.v),cw-110,16,'500'); x.fillText(aw.a.fmt(aw.v),bx+70,ay+42);
+    });
+  });
+  return c;
+}
+let resCanvas=null;
+function showResults(){
+  resCanvas=drawResults(); $('resImg').src=resCanvas.toDataURL('image/png');
+  $('resShare').hidden = !(navigator.canShare && navigator.share);
+  $('results').hidden=false; closeDrawer();
+}
+const resFile=()=>new Promise(r=>resCanvas.toBlob(b=>r(new File([b],`row24-results-${new Date().toISOString().slice(0,10)}.png`,{type:'image/png'})),'image/png'));
+$('resSave').onclick=async()=>{ const f=await resFile(); const a=document.createElement('a'); a.href=URL.createObjectURL(f); a.download=f.name; document.body.appendChild(a); a.click(); a.remove(); toast('Image saved to Downloads'); };
+$('resShare').onclick=async()=>{ try{ const f=await resFile(); if(navigator.canShare({files:[f]})) await navigator.share({files:[f], title:'24-Hour Row Challenge results'}); else toast('Sharing not supported here. Use Save image.'); }catch(e){} };
+$('resClose').onclick=()=>{ $('results').hidden=true; };
+$('btnResults').onclick=showResults;
+function checkResults(){
+  if(!S.challengeStart || S.resultsShown || !opt('results')) return;
+  if(elapsedSec(Date.now()) >= S.durationH*3600){ S.resultsShown=true; dirty(); save(); showResults(); }
+}
+
 /* ---------- Hidden unlock: 7 taps on Group totals within 3 s ---------- */
 let secretTaps=[];
 $('totalsCard').addEventListener('pointerdown', ()=>{
@@ -893,7 +1034,7 @@ try{ navigator.storage && navigator.storage.persist && navigator.storage.persist
 setStatus('','Not connected');   // labels the Connect buttons for the saved machine type
 buildTrack(); renderSettings(); render(); updateRace();
 /* ---------- Options ---------- */
-S.opt = Object.assign({alarm:true, sound:true, night:true, nightStart:'23:00', nightEnd:'05:00'}, S.opt||{});
+S.opt = Object.assign({alarm:true, sound:true, night:true, nightStart:'23:00', nightEnd:'05:00', results:true}, S.opt||{});
 const opt = k => !!(S.opt && S.opt[k]);
 function renderOpts(){ document.querySelectorAll('[data-opt]').forEach(i=>i.checked=opt(i.dataset.opt)); $('nightStart').value=S.opt.nightStart; $('nightEnd').value=S.opt.nightEnd; checkNight(); }
 /* ---------- Night mode ---------- */
@@ -966,7 +1107,7 @@ $('alarmReconnect').onclick=async()=>{
   checkAlarm();
 };
 
-setInterval(()=>{ render(); updateRace(); checkAlarm(); checkNight(); }, 1000);
+setInterval(()=>{ render(); updateRace(); checkAlarm(); checkNight(); checkResults(); }, 1000);
 }
 </script>
 </body>

@@ -258,6 +258,29 @@ body.night .nightveil{opacity:1}
 .cbox.solo .ctitle{font-size:clamp(26px,5.2vmin,46px)}
 .csub{font-size:clamp(16px,2.8vmin,22px);font-weight:600;opacity:.85;margin-top:6px;font-variant-numeric:tabular-nums}
 @keyframes pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+/* final 20 minutes + countdown */
+body.final20 #gClock{color:#ff4d5e;animation:finalPulse 1.4s ease-in-out infinite}
+@keyframes finalPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.65;transform:scale(1.03)}}
+body.final20 #gClock{transform-origin:left center}
+.countdown{position:fixed;inset:0;z-index:47;background:rgba(5,8,16,.82);display:flex;align-items:center;justify-content:center;pointer-events:none}
+.countdown[hidden]{display:none!important}
+.cdnum{font-size:min(62vh,62vw);font-weight:900;line-height:1;color:#fff;text-shadow:0 0 40px rgba(255,77,94,.8),0 0 120px rgba(255,0,160,.5);font-variant-numeric:tabular-nums;animation:cdPop .9s ease-out both}
+@keyframes cdPop{0%{transform:scale(1.6);opacity:0}25%{opacity:1}100%{transform:scale(.9);opacity:.85}}
+#btnSong{position:relative;z-index:48;background:#ff4d5e;border-color:#ff4d5e}
+/* edit sessions panel */
+.sessed{position:fixed;inset:0;z-index:46;background:rgba(3,6,14,.88);display:flex;align-items:center;justify-content:center;padding:16px}
+.sessed[hidden]{display:none!important}
+.sbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(760px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.shead{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.shead h3{margin:0;font-size:17px}
+.shead button{margin-left:auto}
+.slist{overflow-y:auto;padding:8px 12px 14px}
+.srow{display:grid;grid-template-columns:52px minmax(0,1.6fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.3fr);align-items:center;gap:10px;padding:8px 10px;border-radius:10px;border-left:5px solid var(--rc);background:var(--panel2);margin-top:8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.srow.live{box-shadow:inset 0 0 0 2px var(--rc)}
+.srow .sn{color:var(--muted);font-weight:700}
+.srow .st{overflow:hidden;text-overflow:ellipsis}
+.srow .sm,.srow .sp{text-align:right}
+.srow select{background:#0f1729;border:1px solid var(--line);border-radius:8px;padding:8px;color:var(--text);font-size:15px;min-height:40px;width:100%}
 /* connection alarm */
 .alarm{position:fixed;inset:0;z-index:45;pointer-events:none;animation:alarmEdge 1s steps(2,jump-none) infinite}
 @keyframes alarmEdge{0%{box-shadow:inset 0 0 0 12px #ff2a3d}100%{box-shadow:inset 0 0 0 12px rgba(255,42,61,.15)}}
@@ -274,6 +297,7 @@ body.night .nightveil{opacity:1}
   <button id="btnConnect" class="primary">Connect PM5</button>
   <button id="btnPause" hidden>⏸ Pause</button>
   <button id="btnGear" class="gear" aria-label="Settings">⚙</button>
+  <button id="btnSong" class="gear" aria-label="Stop the music" title="Stop the music" hidden>🔇</button>
 </header>
 
 <main>
@@ -352,9 +376,10 @@ body.night .nightveil{opacity:1}
   <h3>Data</h3>
   <div class="btnrow grid2">
     <button id="btnResults" class="primary">Show results</button>
+    <button id="btnSessEd">Edit sessions</button>
     <button id="btnCsv">Export CSV</button>
     <button id="btnBackup">Download backup</button>
-    <button id="btnRestore">Restore backup</button>
+    <button id="btnRestore" class="span2">Restore backup</button>
     <input id="fileRestore" type="file" accept="application/json" hidden>
     <button id="btnReset" class="danger span2">Reset everything</button>
   </div>
@@ -362,6 +387,13 @@ body.night .nightveil{opacity:1}
 </aside>
 
 <div class="nightveil" id="nightveil"></div>
+<div class="countdown" id="countdown" hidden><div class="cdnum" id="cdNum">10</div></div>
+<div class="sessed" id="sessEd" hidden>
+  <div class="sbox">
+    <div class="shead"><h3>Edit sessions</h3><span class="muted">Change a name to move that session's meters, time and stats.</span><button id="sessClose">Close</button></div>
+    <div class="slist" id="sessList"></div>
+  </div>
+</div>
 <div class="results" id="results" hidden>
   <div class="rbox"><img id="resImg" alt="Challenge results">
     <div class="resnav"><button id="resPrev" aria-label="Previous">‹</button><span id="resDots"></span><button id="resNext" aria-label="Next">›</button></div>
@@ -767,7 +799,8 @@ function updateGoal(){
   tag.className = 'tag ' + (r<1 ? 'lead' : diff>0 ? 'ahead' : 'behind');
   $('goalName').textContent=`🎯 Goal ${kLabel(G.meters)}`;
   const leftM=G.meters-team, leftS=(dur-e)*ROW_SHARE;
-  $('goalNeed').textContent = leftM<=0 ? 'Goal reached! 🎉' : leftS<=0 ? 'Time’s up' : `need ${fmtPace(500*leftS/leftM)} /500m`;
+  const needP = leftS>0 && leftM>0 ? 500*leftS/leftM : 0;
+  $('goalNeed').textContent = leftM<=0 ? 'Goal reached! 🎉' : leftS<=0 ? 'Time’s up' : needP<70 ? 'out of reach' : `need ${fmtPace(needP)} /500m`;
 }
 $('goalInput').value=goalState().meters;
 $('goalInput').addEventListener('change', e=>{
@@ -1131,7 +1164,7 @@ $('evNameInput').value=S.eventName||'';
 $('evNameInput').addEventListener('input', e=>{ S.eventName=e.target.value; applyEventName(); dirty(); });
 applyEventName();
 function checkResults(){
-  if(!S.challengeStart || S.resultsShown || !opt('results')) return;
+  if(!S.challengeStart || S.resultsShown || !opt('results') || !S.finaleDone) return;
   if(elapsedSec(Date.now()) >= S.durationH*3600){ S.resultsShown=true; dirty(); save(); showResults(); }
 }
 
@@ -1348,6 +1381,65 @@ function logGap(){
 }
 renderCarNav();
 
+/* ---------- Final countdown + finale ---------- */
+// Last 20 min: clock turns red and pulses. Last 10 s: giant full-screen countdown.
+// 0:00: TIME! with confetti and the finale song (5 min), then the results screen. 🔇 stops the song.
+const finaleSong=new Audio('finale.mp3'); finaleSong.preload='auto';
+finaleSong.addEventListener('ended', ()=>{ $('btnSong').hidden=true; });
+$('btnSong').onclick=()=>{ try{ finaleSong.pause(); finaleSong.currentTime=0; }catch(e){} $('btnSong').hidden=true; };
+let cdLast=null;
+function remainingSec(){ return S.challengeStart ? S.durationH*3600 - elapsedSec(Date.now()) : null; }
+function checkFinale(){
+  const rem=remainingSec();
+  const running = rem!=null && rem>0 && !S.paused;
+  document.body.classList.toggle('final20', !!(S.challengeStart && rem!=null && rem>0 && rem<=20*60));
+  // giant 10-second countdown
+  if(running && rem<=10){
+    const n=Math.ceil(rem);
+    if(n!==cdLast){ cdLast=n; const el=$('cdNum'); el.textContent=n; el.style.animation='none'; void el.offsetWidth; el.style.animation=''; }
+    $('countdown').hidden=false;
+  } else if(!(rem!=null && rem<=0 && !S.finaleDone)) { $('countdown').hidden=true; cdLast=null; }
+  // time's up (once)
+  if(S.challengeStart && rem!=null && rem<=0 && !S.finaleDone){
+    S.finaleDone=true; S.resultsShown=true; dirty(); save();
+    $('countdown').hidden=true;
+    const box=$('cbox'); box.className='cbox team'; $('cEmoji').textContent='🏁'; $('cTitle').textContent='TIME!';
+    $('cSub').textContent=`${fmtM(group().meters)} m as a team`;
+    $('celebrate').hidden=false; celebBusy=true;
+    try{ finaleSong.currentTime=0; const p=finaleSong.play(); if(p) p.then(()=>{ $('btnSong').hidden=false; }).catch(()=>{}); $('btnSong').hidden=false; }catch(e){}
+    runConfetti(['#ff00a0','#ff8a00','#ffe600','#00d26a','#00a3ff','#9b00ff'], 7000, 220);
+    setTimeout(()=>{ $('celebrate').hidden=true; cancelAnimationFrame(confettiRAF); celebBusy=false; if(opt('results')) showResults(); setTimeout(nextCelebration,400); }, 7000);
+  }
+}
+// opening the app after the end (restart) shouldn't replay the finale
+if(S.challengeStart && remainingSec()<=0 && !S.finaleDone){ S.finaleDone=true; dirty(); }
+
+/* ---------- Edit sessions (fix a wrong name anytime, even mid-row) ---------- */
+function renderSessEd(){
+  const rows=S.sessions.map((s,i)=>({s,i,live:false}));
+  if(S.active) rows.push({s:S.active,i:-1,live:true});
+  rows.reverse();
+  const opts=id=>S.rowers.map(r=>`<option value="${r.id}" ${r.id===id?'selected':''}>${esc(r.name)}</option>`).join('');
+  $('sessList').innerHTML = rows.length ? rows.map(({s,i,live})=>{
+    const n = live ? S.sessions.length+1 : i+1, p=paceOf(s);
+    return `<div class="srow${live?' live':''}" style="--rc:${colorOf(s.rowerId)}">
+      <span class="sn">#${n}</span>
+      <span class="st">${clock(s.start)}–${live?'<b>rowing now</b>':clock(s.end)}</span>
+      <span class="sm">${fmtM(s.meters)} m</span><span class="sp">${fmtPace(p)}</span>
+      <select data-sess="${i}" aria-label="Rower for session ${n}">${opts(s.rowerId)}</select></div>`; }).join('')
+    : '<p class="muted" style="text-align:center;margin:30px 0">No sessions yet.</p>';
+}
+$('btnSessEd').onclick=()=>{ renderSessEd(); $('sessEd').hidden=false; closeDrawer(); };
+$('sessClose').onclick=()=>{ $('sessEd').hidden=true; };
+$('sessList').addEventListener('change', e=>{
+  const i=e.target.dataset && e.target.dataset.sess; if(i==null) return;
+  const to=+e.target.value, s = +i<0 ? S.active : S.sessions[+i]; if(!s) return;
+  s.rowerId=to; lastUndo=null;
+  dirty(); save(); render(); updateRace(); renderSessEd();
+  toast(`Session moved to ${nameOf(to)}`);
+});
+setInterval(()=>{ if(!$('sessEd').hidden && !(document.activeElement && document.activeElement.tagName==='SELECT')) renderSessEd(); }, 3000);
+
 /* ---------- Restart recovery ---------- */
 function hideBanner(){ $('restoreBanner').hidden=true; }
 if(restored){
@@ -1447,7 +1539,7 @@ $('alarmReconnect').onclick=async()=>{
   checkAlarm();
 };
 
-setInterval(()=>{ render(); updateRace(); checkAlarm(); checkNight(); checkResults(); checkMilestones(false); logGap(); drawChart(false); carIdle(); }, 1000);
+setInterval(()=>{ render(); updateRace(); checkAlarm(); checkNight(); checkResults(); checkMilestones(false); logGap(); drawChart(false); carIdle(); checkFinale(); }, 1000);
 }
 </script>
 </body>

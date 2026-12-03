@@ -202,7 +202,12 @@ body.night .nightveil{opacity:1}
 .results{position:fixed;inset:0;z-index:46;background:rgba(3,6,14,.88);display:flex;align-items:center;justify-content:center;padding:16px}
 .results[hidden]{display:none!important}
 .rbox{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%;max-height:100%}
-.rbox img{max-width:100%;max-height:calc(100dvh - 110px);border-radius:14px;box-shadow:0 20px 60px #000a}
+.rbox{gap:10px}
+.rbox img{max-width:100%;max-height:calc(100dvh - 150px);border-radius:14px;box-shadow:0 20px 60px #000a;touch-action:pan-y;cursor:pointer;user-select:none;-webkit-user-drag:none}
+.resnav{display:flex;align-items:center;gap:14px}
+.resnav button{font-size:24px;width:54px;padding:0;line-height:1}
+#resDots{display:flex;gap:9px;align-items:center}
+#resDots span{width:12px;height:12px;border-radius:50%;background:#33415f;cursor:pointer}
 /* connection alarm */
 .alarm{position:fixed;inset:0;z-index:45;pointer-events:none;animation:alarmEdge 1s steps(2,jump-none) infinite}
 @keyframes alarmEdge{0%{box-shadow:inset 0 0 0 12px #ff2a3d}100%{box-shadow:inset 0 0 0 12px rgba(255,42,61,.15)}}
@@ -214,7 +219,7 @@ body.night .nightveil{opacity:1}
 </head>
 <body>
 <header class="top">
-  <h1>🚣 24-Hour Row Challenge</h1>
+  <h1>🚣 <span id="evName">24-Hour Row Challenge</span></h1>
   <span class="pill" id="btPill" hidden><span id="btDot" class="dot"></span><span id="btText">Not connected</span></span>
   <button id="btnConnect" class="primary">Connect PM5</button>
   <button id="btnPause" hidden>⏸ Pause</button>
@@ -287,6 +292,7 @@ body.night .nightveil{opacity:1}
   <div id="rowerInputs"></div>
 
   <h3>Challenge</h3>
+  <label class="field">Event name<input id="evNameInput" type="text" maxlength="40" placeholder="24-Hour Row Challenge"></label>
   <label class="field">Challenge length (hours)<input id="durH" type="number" min="1" max="72" step="1"></label>
   <div class="btnrow"><button id="btnStartClock">Start clock now</button></div>
 
@@ -308,7 +314,8 @@ body.night .nightveil{opacity:1}
 <div class="nightveil" id="nightveil"></div>
 <div class="results" id="results" hidden>
   <div class="rbox"><img id="resImg" alt="Challenge results">
-    <div class="btnrow"><button class="primary" id="resSave">Save image</button><button id="resShare">Share</button><button id="resClose">Close</button></div>
+    <div class="resnav"><button id="resPrev" aria-label="Previous">‹</button><span id="resDots"></span><button id="resNext" aria-label="Next">›</button></div>
+    <div class="btnrow"><button id="resGroup">Group results</button><button class="primary" id="resSave">Save image</button><button id="resShare">Share</button><button id="resClose">Close</button></div>
   </div>
 </div>
 <div class="alarm" id="alarm" hidden>
@@ -790,9 +797,9 @@ $('fileRestore').onchange=async e=>{
 };
 $('btnReset').onclick=e=>confirmTap(e.target,'Tap again to erase all',()=>{
   const keep=S.rowers.map(r=>({name:r.name,color:r.color}));
-  const capId=S.captainId, capUn=S.captainUnlocked, erg=S.ergType, opts=S.opt;
+  const capId=S.captainId, capUn=S.captainUnlocked, erg=S.ergType, opts=S.opt, evn=S.eventName;
   S=fresh(); S.rowers.forEach((r,i)=>Object.assign(r,keep[i]));
-  S.captainId=capId; S.captainUnlocked=capUn; S.ergType=erg; S.opt=opts;
+  S.captainId=capId; S.captainUnlocked=capUn; S.ergType=erg; S.opt=opts; S.eventName=evn;
   simV={t:0,d:0,c:0,s:0}; lastUndo=null;
   renderSettings(); dirty(); save(); render(); updateRace(); toast('Reset. Names and colors kept.');
 });
@@ -949,7 +956,7 @@ function drawResults(){
   const x=c.getContext('2d'); const F=(w,s)=>x.font=`${w} ${s}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
   const g=x.createLinearGradient(0,0,W,H); g.addColorStop(0,'#0a1120'); g.addColorStop(1,'#13264a'); x.fillStyle=g; x.fillRect(0,0,W,H);
   const done = S.challengeStart && Date.now() >= S.challengeStart + S.durationH*3600e3 + (S.pausedMs||0);
-  x.fillStyle='#e9effc'; F('800',54); x.fillText('🚣 24-Hour Row Challenge',56,92);
+  x.fillStyle='#e9effc'; F('800',54); fitText(x,'🚣 '+eventName(),1480,54,'800'); x.fillText('🚣 '+eventName(),56,92);
   x.fillStyle='#8b9bbd'; F('500',26);
   const day=S.challengeStart?new Date(S.challengeStart).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric',year:'numeric'}):'';
   x.fillText(done?`Final results · ${day}`:`Results so far · ${new Date().toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'})}`,58,134);
@@ -980,17 +987,105 @@ function drawResults(){
   });
   return c;
 }
-let resCanvas=null;
-function showResults(){
-  resCanvas=drawResults(); $('resImg').src=resCanvas.toDataURL('image/png');
+function drawPersonal(id){
+  const W=1600,H=1000, c=document.createElement('canvas'); c.width=W; c.height=H;
+  const x=c.getContext('2d'); const F=(w,s)=>x.font=`${w} ${s}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+  const r=S.rowers.find(q=>q.id===id), t=totals(id), ss=sessionsOf(id).filter(s=>s.meters>0), gr=group();
+  const g=x.createLinearGradient(0,0,W,H); g.addColorStop(0,'#0a1120'); g.addColorStop(1,'#13264a'); x.fillStyle=g; x.fillRect(0,0,W,H);
+  x.fillStyle=r.color; x.fillRect(0,0,W,14);
+  // header
+  x.fillStyle=r.color; fitText(x,r.name,700,78,'800'); x.fillText(r.name,56,112);
+  x.fillStyle='#8b9bbd'; F('500',24);
+  const day=S.challengeStart?new Date(S.challengeStart).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric',year:'numeric'}):'';
+  fitText(x,`${eventName()} · Personal results · ${day}`,820,24,'500'); x.fillText(`${eventName()} · Personal results · ${day}`,58,152);
+  // awards, top right
+  const aw=(computeAwards()[id]||[]); let ax=W-56;
+  aw.slice().reverse().forEach(a=>{ F('800',20); const nw=x.measureText(a.a.name).width; F('500',15); const vw=x.measureText(a.a.fmt(a.v)).width; const w=Math.max(nw,vw)+78;
+    ax-=w; x.fillStyle='rgba(255,255,255,.06)'; rr(x,ax,64,w,62,14); x.fill(); x.strokeStyle=r.color; x.lineWidth=2; rr(x,ax,64,w,62,14); x.stroke();
+    F('400',28); x.fillStyle='#fff'; x.fillText(a.a.emoji,ax+14,106); F('800',20); x.fillText(a.a.name,ax+56,92); x.fillStyle='#aab8d6'; F('500',15); x.fillText(a.a.fmt(a.v),ax+56,113); ax-=14; });
+  // big numbers (centered)
+  const p=paceOf(t), share=gr.meters? t.meters/gr.meters*100:0;
+  [['TOTAL METERS',fmtM(t.meters),r.color],['ROWING TIME',fmtT(t.time),'#e9effc'],['AVG PACE /500M',fmtPace(p),'#e9effc'],['SHARE OF GROUP METERS',share.toFixed(1)+'%','#e9effc']].forEach(([k,v,col],i)=>{
+    const bx=56+i*378, by=190; x.fillStyle='#17233b'; rr(x,bx,by,356,128,18); x.fill();
+    x.textAlign='center'; x.fillStyle='#8b9bbd'; F('600',19); x.fillText(k,bx+178,by+40); x.fillStyle=col; F('800',52); x.fillText(v,bx+178,by+102); x.textAlign='left'; });
+  // pace chart
+  const cx=56, cy=350, cw=1010, ch=600; x.fillStyle='#111a2d'; rr(x,cx,cy,cw,ch,20); x.fill();
+  x.fillStyle='#8b9bbd'; F('600',19); x.fillText('PACE BY SESSION',cx+24,cy+38);
+  const start=S.challengeStart||Date.now();
+  const paces=ss.filter(s=>s.meters>=100).map(s=>({tm:(s.start-start)/3600e3, p:paceOf(s)}));
+  if(!paces.length){ x.fillStyle='#8b9bbd'; F('500',24); x.textAlign='center'; x.fillText('Not enough sessions yet',cx+cw/2,cy+ch/2); x.textAlign='left'; }
+  else{
+    const px0=cx+90, px1=cx+cw-30, py0=cy+70, py1=cy+ch-60;
+    let lo=Math.min(...paces.map(q=>q.p)), hi=Math.max(...paces.map(q=>q.p)); lo=Math.floor((lo-2)/5)*5; hi=Math.ceil((hi+2)/5)*5;
+    const X=h=>px0+(Math.max(0,Math.min(h,S.durationH))/S.durationH)*(px1-px0), Y=v=>py0+(v-lo)/(hi-lo)*(py1-py0);
+    x.strokeStyle='rgba(255,255,255,.08)'; x.lineWidth=1; F('500',16); x.fillStyle='#8b9bbd';
+    for(let v=lo; v<=hi; v+=5){ x.beginPath(); x.moveTo(px0,Y(v)); x.lineTo(px1,Y(v)); x.stroke(); x.fillText(fmtPace(v).replace('.0',''),cx+24,Y(v)+5); }
+    const step=S.durationH>12?4:2;
+    for(let h=0; h<=S.durationH; h+=step){ x.fillText(h===0?'Start':`${h}h`, X(h)-(h===0?20:12), py1+34); }
+    x.setLineDash([8,8]); x.strokeStyle='rgba(255,255,255,.45)'; x.lineWidth=2; x.beginPath(); x.moveTo(px0,Y(p)); x.lineTo(px1,Y(p)); x.stroke(); x.setLineDash([]);
+    x.fillStyle='#e9effc'; F('600',16); x.fillText(`avg ${fmtPace(p)}`, px1-90, Y(p)-8);
+    x.strokeStyle=r.color; x.lineWidth=3; x.beginPath(); paces.forEach((q,i)=>{ i?x.lineTo(X(q.tm),Y(q.p)):x.moveTo(X(q.tm),Y(q.p)); }); x.stroke();
+    paces.forEach(q=>{ x.fillStyle=r.color; x.beginPath(); x.arc(X(q.tm),Y(q.p),6,0,7); x.fill(); });
+    const best=paces.reduce((a,b)=>b.p<a.p?b:a, paces[0]);
+    x.fillStyle=r.color; F('700',18); const bl=`best ${fmtPace(best.p)}`, bw=x.measureText(bl).width;
+    x.fillText(bl, Math.min(X(best.tm)+12, px1-bw), Y(best.p)-12);
+  }
+  // session panel
+  const sx=1090, sy=350, sw=454; x.fillStyle='#111a2d'; rr(x,sx,sy,sw,ch,20); x.fill();
+  const longest=ss.reduce((a,b)=>(!a||b.meters>a.meters)?b:a, null);
+  const list=[['Sessions',String(t.sessions)],['Best session',t.best?`${fmtPace(t.best)}  (#${t.bestN})`:'–'],['Longest session',longest?`${fmtM(longest.meters)} m`:'–'],
+    ['Avg stroke rate',t.spmT?`${(t.spmW/t.spmT).toFixed(1)} spm`:'–'],['Meters per stroke',t.strokes?`${(t.meters/t.strokes).toFixed(1)} m`:'–'],['Calories',fmtM(t.cals)],['Strokes',fmtM(t.strokes)]];
+  list.forEach(([k,v],j)=>{ const ly=sy+66+j*79; x.fillStyle='#8b9bbd'; F('500',23); x.fillText(k,sx+24,ly);
+    x.fillStyle='#e9effc'; F('800',26); const w=x.measureText(v).width; x.fillText(v,sx+sw-24-w,ly);
+    if(j<list.length-1){ x.strokeStyle='rgba(255,255,255,.07)'; x.beginPath(); x.moveTo(sx+24,ly+30); x.lineTo(sx+sw-24,ly+30); x.stroke(); } });
+  return c;
+}
+
+// Views: group results, then each rower. Arrows, swipe, dots, or tap a rower's card.
+let resCanvas=null, resView=-1;   // -1 = group, otherwise index into S.rowers
+function renderResView(){
+  resCanvas = resView<0 ? drawResults() : drawPersonal(S.rowers[resView].id);
+  $('resImg').src=resCanvas.toDataURL('image/png');
+  $('resDots').innerHTML=[-1,...S.rowers.map((_,i)=>i)].map(v=>{
+    const on=v===resView, col=v<0?'#e9effc':S.rowers[v].color;
+    return `<span data-v="${v}" title="${v<0?'Group':esc(S.rowers[v].name)}" style="background:${on?col:'#33415f'};${v<0?'border-radius:3px':''}"></span>`; }).join('');
+  $('resGroup').hidden = resView<0;
+}
+function showResults(view=-1){
+  resView=view; renderResView();
   $('resShare').hidden = !(navigator.canShare && navigator.share);
   $('results').hidden=false; closeDrawer();
 }
-const resFile=()=>new Promise(r=>resCanvas.toBlob(b=>r(new File([b],`row24-results-${new Date().toISOString().slice(0,10)}.png`,{type:'image/png'})),'image/png'));
+const stepRes=d=>{ const n=S.rowers.length+1; resView=((resView+1+d)%n+n)%n-1; renderResView(); };
+$('resPrev').onclick=()=>stepRes(-1); $('resNext').onclick=()=>stepRes(1);
+$('resGroup').onclick=()=>{ resView=-1; renderResView(); };
+$('resDots').addEventListener('click', e=>{ const v=e.target.dataset && e.target.dataset.v; if(v!=null){ resView=+v; renderResView(); } });
+let swipeX=null;
+$('resImg').addEventListener('pointerdown', e=>{ swipeX=e.clientX; });
+$('resImg').addEventListener('pointerup', e=>{
+  if(swipeX==null) return; const dx=e.clientX-swipeX; swipeX=null;
+  if(Math.abs(dx)>50){ stepRes(dx<0?1:-1); return; }
+  if(resView<0){   // tap a rower's card on the group image
+    const b=$('resImg').getBoundingClientRect(), cx=(e.clientX-b.left)/b.width*1600, cy=(e.clientY-b.top)/b.height*1000;
+    const cw=(1600-112-3*22)/4, i=Math.floor((cx-56)/(cw+22));
+    if(cy>320 && i>=0 && i<S.rowers.length && (cx-56)-(i*(cw+22))<=cw){ resView=i; renderResView(); }
+  }
+});
+document.addEventListener('keydown', e=>{ if($('results').hidden) return; if(e.key==='ArrowRight') stepRes(1); if(e.key==='ArrowLeft') stepRes(-1); if(e.key==='Escape') $('results').hidden=true; });
+const resFile=()=>new Promise(r=>resCanvas.toBlob(b=>{
+  const who = resView<0 ? 'group' : S.rowers[resView].name.replace(/[^a-z0-9]+/gi,'-').toLowerCase();
+  r(new File([b],`row24-${who}-${new Date().toISOString().slice(0,10)}.png`,{type:'image/png'})); },'image/png'));
 $('resSave').onclick=async()=>{ const f=await resFile(); const a=document.createElement('a'); a.href=URL.createObjectURL(f); a.download=f.name; document.body.appendChild(a); a.click(); a.remove(); toast('Image saved to Downloads'); };
-$('resShare').onclick=async()=>{ try{ const f=await resFile(); if(navigator.canShare({files:[f]})) await navigator.share({files:[f], title:'24-Hour Row Challenge results'}); else toast('Sharing not supported here. Use Save image.'); }catch(e){} };
+$('resShare').onclick=async()=>{ try{ const f=await resFile(); if(navigator.canShare({files:[f]})) await navigator.share({files:[f], title:`${eventName()} results`}); else toast('Sharing not supported here. Use Save image.'); }catch(e){} };
 $('resClose').onclick=()=>{ $('results').hidden=true; };
-$('btnResults').onclick=showResults;
+$('btnResults').onclick=()=>showResults(-1);
+
+/* ---------- Event name ---------- */
+function eventName(){ return (S.eventName||'').trim() || '24-Hour Row Challenge'; }
+function applyEventName(){ $('evName').textContent=eventName(); document.title=eventName(); }
+$('evNameInput').value=S.eventName||'';
+$('evNameInput').addEventListener('input', e=>{ S.eventName=e.target.value; applyEventName(); dirty(); });
+applyEventName();
 function checkResults(){
   if(!S.challengeStart || S.resultsShown || !opt('results')) return;
   if(elapsedSec(Date.now()) >= S.durationH*3600){ S.resultsShown=true; dirty(); save(); showResults(); }

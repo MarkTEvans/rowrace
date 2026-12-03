@@ -86,6 +86,18 @@ h2 .who-tag{display:inline-flex;align-items:center;gap:7px;text-transform:none;l
 .tag{position:absolute;top:50%;right:100%;transform:translateY(-50%);margin-right:4px;font-size:13px;font-weight:800;background:rgba(0,0,0,.5);padding:1px 7px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tag.lead{color:#fff}.tag.behind{color:var(--bad)}
 
+/* goal lane */
+.lane.goal{border-bottom:3px solid rgba(255,255,255,.35);background:rgba(255,255,255,.04)}
+.lane.goal .gut{flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;line-height:1.15;border-left:6px solid #fff}
+.lane.goal .g1{font-size:15px;font-weight:800}
+.lane.goal .g2{font-size:12px;color:rgba(255,255,255,.72);font-weight:600}
+.midline{position:absolute;top:0;bottom:0;width:2px;left:calc(var(--bw) + 74px + (100% - var(--bw) - 96px) * .5 - 48px);background:repeating-linear-gradient(0deg,rgba(255,255,255,.3) 0 6px,transparent 6px 12px)}
+.ghost .hull{fill:rgba(255,255,255,.55)}
+.ghost line{stroke:rgba(255,255,255,.55)}
+.ghost circle{fill:rgba(255,255,255,.35)}
+.ghostwrap{filter:drop-shadow(0 0 6px rgba(255,255,255,.7));animation:haunt 3.2s ease-in-out infinite}
+@keyframes haunt{0%,100%{opacity:.45}50%{opacity:.8}}
+.tag.ahead{color:var(--good)}
 /* leaderboard */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:clamp(13px,2vmin,16px)}
 th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -104,6 +116,7 @@ td.best{color:var(--good);font-weight:700}
   .race{min-height:0}
   .track{flex:1;min-height:0}
   .lane{flex:1;height:auto;min-height:36px}
+  .lane.goal{flex:1.25}
 }
 /* Portrait: stack totals above current session */
 @media (orientation:portrait){
@@ -295,6 +308,7 @@ body.night .nightveil{opacity:1}
   <h3>Options</h3>
   <label class="opt"><input type="checkbox" data-opt="alarm"> <span>Connection alarm<span class="muted" style="display:block">flashes if no erg data for 30 s or no meters for 60 s while someone is rowing</span></span></label>
   <label class="opt"><input type="checkbox" data-opt="sound"> Alarm sound</label>
+  <label class="opt"><input type="checkbox" data-opt="goal"> <span>Goal lane<span class="muted" style="display:block">pace boat for the team goal at the top of the race</span></span></label>
   <label class="opt"><input type="checkbox" data-opt="results"> <span>Show results at the end<span class="muted" style="display:block">pops up the results screen when the clock hits zero</span></span></label>
   <label class="opt"><input type="checkbox" data-opt="night"> <span>Night mode<span class="muted" style="display:block">dims the screen with a warm tint between these times</span></span></label>
   <div class="nightTimes">From <input type="time" id="nightStart"> to <input type="time" id="nightEnd"></div>
@@ -306,6 +320,8 @@ body.night .nightveil{opacity:1}
   <h3>Challenge</h3>
   <label class="field">Event name<input id="evNameInput" type="text" maxlength="40" placeholder="24-Hour Row Challenge"></label>
   <label class="field">Challenge length (hours)<input id="durH" type="number" min="1" max="72" step="1"></label>
+  <label class="field">Team goal (meters)<input id="goalInput" type="number" min="1000" step="1000" inputmode="numeric"></label>
+  <p class="muted" style="margin:-2px 0 10px">Changing it mid-event restarts the pace boat level with the team, pacing the new goal over the time left.</p>
   <div class="btnrow"><button id="btnStartClock">Start clock now</button></div>
 
   <h3>Data</h3>
@@ -670,13 +686,20 @@ const HOLD_MS=1000; let whoSig='';
 function ink(hex){ const n=parseInt(hex.slice(1),16), r=n>>16, g=n>>8&255, b=n&255; return (r*299+g*587+b*114)/1000>140 ? '#06121f' : '#ffffff'; }
 
 /* ---------- Race track (updated on a steady 1 s beat so boats glide) ---------- */
+const BOAT=(cls,fill)=>`<svg class="boat ${cls}" viewBox="0 0 120 38"><g class="oar o1"><line x1="64" y1="19" x2="52" y2="1"/></g><g class="oar o2"><line x1="64" y1="19" x2="52" y2="37"/></g><path class="hull" d="M2 19 Q60 9 118 19 Q60 29 2 19Z" ${fill}/><circle cx="66" cy="19" r="5" fill="#0a1120"/></svg>`;
 const SPARKLES=[[8,25],[18,70],[29,30],[41,72],[52,22],[63,68],[74,35],[86,75],[94,20],[35,50]]
   .map(([x,y],i)=>`<span style="left:${x}%;top:${y}%;animation-delay:${(-i*0.37).toFixed(2)}s">✨</span>`).join('');
 const HEARTS=['💖','💕','💗','💖','💕']
   .map((e,i)=>`<span style="animation-delay:${(-i*0.48).toFixed(2)}s;top:${i%2?-4:-16}px">${e}</span>`).join('');
 const captainOn = () => !!S.captainUnlocked && S.captainId!=null && S.active && S.active.rowerId===S.captainId && !S.paused;
 function buildTrack(){
-  $('track').innerHTML = S.rowers.map(()=>`
+  $('track').innerHTML = `
+    <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="rainbow" x1="0" x2="1"><stop offset="0" stop-color="#ff00a0"/><stop offset=".25" stop-color="#ff8a00"/><stop offset=".5" stop-color="#ffe600"/><stop offset=".75" stop-color="#00d26a"/><stop offset="1" stop-color="#00a3ff"/></linearGradient></defs></svg>
+    <div class="lane goal" id="goalLane"><div class="gut"><span class="g1" id="goalName"></span><span class="g2" id="goalNeed"></span></div>
+      <div class="water"><div class="midline"></div>
+        <div class="boatwrap ghostwrap" id="ghostBoat" style="left:calc(var(--bw) + 74px + (100% - var(--bw) - 96px) * .5)">${BOAT('ghost','')}</div>
+        <div class="boatwrap" id="teamBoat" style="left:calc(var(--bw) + 74px + (100% - var(--bw) - 96px) * .5)"><span class="tag" id="goalTag"></span>${BOAT('','fill="url(#rainbow)"')}</div>
+      </div></div>` + S.rowers.map(()=>`
     <div class="lane"><div class="gut"><span class="nm"></span></div>
       <div class="water"><div class="yas">YAAAASSSS</div><div class="finish"></div>
         <div class="sparkles">${SPARKLES}</div>
@@ -687,13 +710,51 @@ function buildTrack(){
           <path class="hull" d="M2 19 Q60 9 118 19 Q60 29 2 19Z"/><circle cx="66" cy="19" r="5" fill="#0a1120"/></svg>
         </div></div></div>`).join('');
 }
+/* ---------- Team goal + pace boat ---------- */
+// The pace boat moves at an even pace from a starting point to the goal by the end of the clock.
+// Changing the goal mid-event restarts it level with the team, pacing the new goal over the time left.
+const DEFAULT_GOAL=320000, ROW_SHARE=0.98;     // ~2% of the clock lost to changeovers
+function goalState(){ if(!S.goal) S.goal={meters:DEFAULT_GOAL, baseM:0, baseE:0}; return S.goal; }
+function setGoal(m){
+  const G=goalState(), started=!!S.challengeStart;
+  G.meters=m; G.baseM = started ? group().meters : 0; G.baseE = started ? Math.max(0,elapsedSec(Date.now())) : 0;
+  dirty(); save(); updateRace();
+  toast(started ? `Goal set to ${fmtM(m)} m. Pace boat restarted from here.` : `Goal set to ${fmtM(m)} m`);
+}
+const kLabel=m=>Number.isInteger(m/1000)?`${m/1000}K`:`${(m/1000).toFixed(1)}K`;
+function updateGoal(){
+  const lane=$('goalLane'); if(!lane) return;
+  lane.hidden = !!(S.opt && S.opt.goal===false); if(lane.hidden) return;   // on unless switched off
+  const G=goalState(), dur=S.durationH*3600;
+  const e = S.challengeStart ? Math.min(dur, Math.max(0, elapsedSec(Date.now()))) : 0;
+  const span=Math.max(1, dur-G.baseE);
+  const ghost = G.baseM + (G.meters-G.baseM) * Math.min(1, Math.max(0,(e-G.baseE)/span));
+  const team=group().meters, diff=team-ghost;
+  const win=Math.max(Math.abs(diff)*1.25, 1000), f=0.5+0.42*(diff/win);
+  $('teamBoat').style.left=`calc(var(--bw) + 74px + (100% - var(--bw) - 96px) * ${f.toFixed(4)})`;
+  $('teamBoat').querySelector('.boat').classList.toggle('live', !!(S.active && !S.paused));
+  const tag=$('goalTag'), r=Math.round(Math.abs(diff));
+  tag.textContent = r<1 ? '±0 m' : `${diff>0?'+':'−'}${fmtM(r)} m`;
+  tag.className = 'tag ' + (r<1 ? 'lead' : diff>0 ? 'ahead' : 'behind');
+  $('goalName').textContent=`🎯 Goal ${kLabel(G.meters)}`;
+  const leftM=G.meters-team, leftS=(dur-e)*ROW_SHARE;
+  $('goalNeed').textContent = leftM<=0 ? 'Goal reached! 🎉' : leftS<=0 ? 'Time’s up' : `need ${fmtPace(500*leftS/leftM)} /500m`;
+}
+$('goalInput').value=goalState().meters;
+$('goalInput').addEventListener('change', e=>{
+  const m=Math.round(+e.target.value);
+  if(!m || m<1000){ e.target.value=goalState().meters; toast('Enter a goal of at least 1,000 m'); return; }
+  if(m!==goalState().meters) setGoal(m);
+});
+
 function updateRace(){
   const T=S.rowers.map(r=>({r,m:totals(r.id).meters}));
   const lead=Math.max(...T.map(x=>x.m));
   const maxGap=Math.max(...T.map(x=>lead-x.m));
   const scale=Math.max(maxGap, 100);           // last place sits at the start line; leader at the front
   const order=[...T].sort((a,b)=>b.m-a.m);
-  const lanes=$('track').querySelectorAll('.lane');
+  const lanes=$('track').querySelectorAll('.lane:not(.goal)');
+  updateGoal();
   T.forEach((x,i)=>{
     const lane=lanes[i], gap=lead-x.m;
     const p = lead<1 ? 0 : 1 - gap/scale;     // 1 = front of the pack
@@ -807,15 +868,15 @@ $('btnBackup').onclick=()=>{ save(); download(`row24-backup-${Date.now()}.json`,
 $('btnRestore').onclick=()=>$('fileRestore').click();
 $('fileRestore').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
-  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); checkMilestones(true); S.opt=Object.assign({alarm:true,sound:true,night:true,nightStart:'23:00',nightEnd:'05:00',results:true},S.opt||{}); renderOpts(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
+  try{ const d=JSON.parse(await f.text()); if(!d.rowers||!d.sessions) throw 0; S=d; if(!S.carry) S.carry=blank(); checkMilestones(true); S.opt=Object.assign({alarm:true,sound:true,night:true,nightStart:'23:00',nightEnd:'05:00',results:true,goal:true},S.opt||{}); renderOpts(); S.last={dist:null,time:null,cals:null,strokes:null}; lastUndo=null; renderSettings(); dirty(); save(); render(); updateRace(); toast('Backup restored'); }
   catch(_){ toast('That file is not a valid backup'); }
   e.target.value='';
 };
 $('btnReset').onclick=e=>confirmTap(e.target,'Tap again to erase all',()=>{
   const keep=S.rowers.map(r=>({name:r.name,color:r.color}));
-  const capId=S.captainId, capUn=S.captainUnlocked, erg=S.ergType, opts=S.opt, evn=S.eventName;
+  const capId=S.captainId, capUn=S.captainUnlocked, erg=S.ergType, opts=S.opt, evn=S.eventName, gm=goalState().meters;
   S=fresh(); S.rowers.forEach((r,i)=>Object.assign(r,keep[i]));
-  S.captainId=capId; S.captainUnlocked=capUn; S.ergType=erg; S.opt=opts; S.eventName=evn;
+  S.captainId=capId; S.captainUnlocked=capUn; S.ergType=erg; S.opt=opts; S.eventName=evn; S.goal={meters:gm, baseM:0, baseE:0};
   simV={t:0,d:0,c:0,s:0}; lastUndo=null;
   renderSettings(); dirty(); save(); render(); updateRace(); toast('Reset. Names and colors kept.');
 });
@@ -1204,7 +1265,7 @@ try{ navigator.storage && navigator.storage.persist && navigator.storage.persist
 setStatus('','Not connected');   // labels the Connect buttons for the saved machine type
 buildTrack(); renderSettings(); render(); updateRace();
 /* ---------- Options ---------- */
-S.opt = Object.assign({alarm:true, sound:true, night:true, nightStart:'23:00', nightEnd:'05:00', results:true}, S.opt||{});
+S.opt = Object.assign({alarm:true, sound:true, night:true, nightStart:'23:00', nightEnd:'05:00', results:true, goal:true}, S.opt||{});
 const opt = k => !!(S.opt && S.opt[k]);
 function renderOpts(){ document.querySelectorAll('[data-opt]').forEach(i=>i.checked=opt(i.dataset.opt)); $('nightStart').value=S.opt.nightStart; $('nightEnd').value=S.opt.nightEnd; checkNight(); }
 /* ---------- Night mode ---------- */
@@ -1223,7 +1284,7 @@ function checkNight(){
 ['nightStart','nightEnd'].forEach(id=>$(id).addEventListener('change', e=>{ if(e.target.value){ S.opt[id]=e.target.value; dirty(); save(); checkNight(); } }));
 document.querySelector('#drawer').addEventListener('change', e=>{
   const k=e.target.dataset && e.target.dataset.opt; if(!k) return;
-  S.opt[k]=e.target.checked; dirty(); save(); checkAlarm(); checkNight();
+  S.opt[k]=e.target.checked; dirty(); save(); checkAlarm(); checkNight(); updateRace();
 });
 renderOpts();
 

@@ -267,6 +267,25 @@ body.final20 #gClock{transform-origin:left center}
 .cdnum{font-size:min(62vh,62vw);font-weight:900;line-height:1;color:#fff;text-shadow:0 0 40px rgba(255,77,94,.8),0 0 120px rgba(255,0,160,.5);font-variant-numeric:tabular-nums;animation:cdPop .9s ease-out both}
 @keyframes cdPop{0%{transform:scale(1.6);opacity:0}25%{opacity:1}100%{transform:scale(.9);opacity:.85}}
 #btnSong{position:relative;z-index:48;background:#ff4d5e;border-color:#ff4d5e}
+/* session sheet */
+#board tr[data-i]{cursor:pointer}
+#board tr[data-i]:active td{background:rgba(255,255,255,.06)}
+.sheet{position:fixed;inset:0;z-index:46;background:rgba(3,6,14,.86);display:flex;align-items:center;justify-content:center;padding:16px}
+.sheet[hidden]{display:none!important}
+.shbox{background:var(--panel);border:1px solid var(--line);border-top:8px solid var(--accent);border-radius:16px;width:min(1000px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.shhead{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.shname{font-size:22px;font-weight:800}
+.shbtns{margin-left:auto;display:flex;gap:8px}
+.shbtns button:not(:last-child){font-size:20px;width:46px;padding:0}
+.shscroll{overflow:auto;padding:0 12px}
+.shtable{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+.shtable th,.shtable td{text-align:center!important;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.shtable th{position:sticky;top:0;background:var(--panel);z-index:1;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+.shtable tfoot td{position:sticky;bottom:0;background:#17233b;font-weight:800;border-top:2px solid var(--line)}
+.shtable tr.live td{background:rgba(255,255,255,.04)}
+.shtable .bestp{color:var(--good);font-weight:700}
+.shtable .up{color:var(--good)} .shtable .down{color:var(--bad)} .shtable .dim{color:var(--muted)}
+.nowtag{font-size:10px;font-weight:800;letter-spacing:.8px;color:var(--good);margin-left:6px}
 /* edit sessions panel */
 .sessed{position:fixed;inset:0;z-index:46;background:rgba(3,6,14,.88);display:flex;align-items:center;justify-content:center;padding:16px}
 .sessed[hidden]{display:none!important}
@@ -388,6 +407,13 @@ body.final20 #gClock{transform-origin:left center}
 
 <div class="nightveil" id="nightveil"></div>
 <div class="countdown" id="countdown" hidden><div class="cdnum" id="cdNum">10</div></div>
+<div class="sheet" id="sheet" hidden>
+  <div class="shbox" id="sheetBox">
+    <div class="shhead"><span class="shname" id="sheetName"></span><span class="muted" id="sheetCount"></span>
+      <span class="shbtns"><button id="sheetPrev" aria-label="Previous rower">‹</button><button id="sheetNext" aria-label="Next rower">›</button><button id="sheetClose">Close</button></span></div>
+    <div class="shscroll" id="sheetScroll"><table class="shtable" id="sheetTable"></table></div>
+  </div>
+</div>
 <div class="sessed" id="sessEd" hidden>
   <div class="sbox">
     <div class="shead"><h3>Edit sessions</h3><span class="muted">Change a name to move that session's meters, time and stats.</span><button id="sessClose">Close</button></div>
@@ -845,7 +871,7 @@ function renderBoard(){
   const paces=rows.map(x=>paceOf(x.t)).filter(p=>p>0);
   const topP=paces.length?Math.min(...paces):0;
   $('board').innerHTML=`<tr><th>Rower</th><th>Meters</th><th>Rowing time</th><th>Avg pace</th><th>Avg SPM</th><th>Cals</th><th>Sessions</th><th>Best session</th></tr>`+
-    rows.map(({r,t})=>{ const p=paceOf(t), on=S.active&&S.active.rowerId===r.id&&!S.paused; return `<tr style="${on?`background:${hexA(r.color,.18)}`:''}">
+    rows.map(({r,t},i)=>{ const p=paceOf(t), on=S.active&&S.active.rowerId===r.id&&!S.paused; return `<tr data-i="${i}" style="${on?`background:${hexA(r.color,.18)}`:''}">
       <td><span class="sw" style="background:${r.color}"></span>${esc(r.name)}</td>
       <td class="${topM>=1&&t.meters===topM?'best':''}">${fmtM(t.meters)}</td>
       <td>${fmtT(t.time)}</td>
@@ -1268,7 +1294,7 @@ $('carBody').addEventListener('pointermove', e=>{
 });
 function endDrag(e){
   if(cx0==null) return; const dx=e.clientX-cx0; cx0=null;
-  if(!dragging) return; dragging=false; track.classList.remove('drag');
+  if(!dragging) return; dragging=false; lastDragEnd=Date.now(); track.classList.remove('drag');
   const w=$('carBody').clientWidth||1, next=carPage+(dx<0?1:-1);
   if(Math.abs(dx)>Math.min(80,w*0.18) && next>=0 && next<PAGES.length) goPage(next); else renderCarNav();
 }
@@ -1447,6 +1473,48 @@ $('sessList').addEventListener('change', e=>{
   toast(`Session moved to ${nameOf(to)}`);
 });
 setInterval(()=>{ if(!$('sessEd').hidden && !(document.activeElement && document.activeElement.tagName==='SELECT')) renderSessEd(); }, 3000);
+
+/* ---------- Session sheet: tap a leaderboard row to see that rower's sessions ---------- */
+let sheetIdx=null, sheetTouched=0, lastDragEnd=0;
+function sheetRows(id){
+  const list=sessionsOf(id).map((s,i)=>({...s, n:i+1, live:!s.end || (S.active && S.active.start===s.start && S.active.rowerId===id)}));
+  let cm=0, ct=0;   // running average of EARLIER sessions, so a session's +/- never changes once it ends
+  list.forEach(r=>{ r.p=paceOf(r); r.d = ct>0 && r.meters>=100 ? r.p-(ct/cm*500) : null; if(r.meters>=100 && !r.live){ cm+=r.meters; ct+=r.time; } });
+  return list;
+}
+function renderSheet(){
+  if(sheetIdx==null) return;
+  const r=S.rowers[sheetIdx], list=sheetRows(r.id), sc=$('sheetScroll'), keep=sc.scrollTop;
+  $('sheetBox').style.borderTopColor=r.color;
+  $('sheetName').textContent=r.name; $('sheetName').style.color=r.color;
+  $('sheetCount').textContent=`${list.length} session${list.length===1?'':'s'}`;
+  const ok=list.filter(x=>x.meters>=100), best=ok.length?Math.min(...ok.map(x=>x.p)):null;
+  const t=totals(r.id), tp=paceOf(t);
+  const dd=d=> d==null?'<span class="dim">–</span>':`<span class="${d<=0?'up':'down'}">${d<=0?'−':'+'}${Math.abs(d).toFixed(1)}</span>`;
+  const mps=(m,s)=> s>0 ? (m/s).toFixed(1) : '–';
+  const len=s=>{ const v=Math.floor(((s.end||Date.now())-s.start)/1000); return v>=3600 ? fmtT(v) : `${Math.floor(v/60)}:${String(v%60).padStart(2,'0')}`; };
+  $('sheetTable').innerHTML = !list.length ? '<tbody><tr><td class="dim" style="padding:30px">No sessions yet.</td></tr></tbody>' :
+    `<thead><tr><th>#</th><th>Start</th><th>Length</th><th>Meters</th><th>Pace</th><th>+/− Avg pace</th><th>SPM</th><th>Meters/stroke</th><th>Cals</th><th>Strokes</th></tr></thead><tbody>`+
+    list.slice().reverse().map(s=>`<tr class="${s.live?'live':''}"><td>${s.n}</td><td>${clock(s.start)}${s.live?'<span class="nowtag">NOW</span>':''}</td><td>${len(s)}</td><td>${fmtM(s.meters)}</td>
+      <td class="${best!=null && s.p===best?'bestp':''}">${fmtPace(s.p)}</td><td>${dd(s.d)}</td><td>${s.spmT?(s.spmW/s.spmT).toFixed(1):'–'}</td><td>${mps(s.meters,s.strokes)}</td><td>${fmtM(s.cals)}</td><td>${fmtM(s.strokes)}</td></tr>`).join('')+
+    `</tbody><tfoot><tr><td>${list.length}</td><td>Total</td><td>${fmtT(t.time)}</td><td>${fmtM(t.meters)}</td><td>${fmtPace(tp)}</td><td></td><td>${t.spmT?(t.spmW/t.spmT).toFixed(1):'–'}</td><td>${mps(t.meters,t.strokes)}</td><td>${fmtM(t.cals)}</td><td>${fmtM(t.strokes)}</td></tr></tfoot>`;
+  sc.scrollTop=keep;
+}
+function openSheet(i){ sheetIdx=i; sheetTouched=Date.now(); $('sheetScroll').scrollTop=0; renderSheet(); $('sheet').hidden=false; }
+function closeSheet(){ $('sheet').hidden=true; sheetIdx=null; }
+$('board').addEventListener('click', e=>{
+  if(Date.now()-lastDragEnd<400) return;            // ignore the tap that ends a swipe
+  const tr=e.target.closest('tr[data-i]'); if(tr) openSheet(+tr.dataset.i);
+});
+$('sheetPrev').onclick=()=>{ sheetTouched=Date.now(); $('sheetScroll').scrollTop=0; sheetIdx=(sheetIdx+S.rowers.length-1)%S.rowers.length; renderSheet(); };
+$('sheetNext').onclick=()=>{ sheetTouched=Date.now(); $('sheetScroll').scrollTop=0; sheetIdx=(sheetIdx+1)%S.rowers.length; renderSheet(); };
+$('sheetClose').onclick=closeSheet;
+$('sheet').addEventListener('pointerdown', ()=>{ sheetTouched=Date.now(); });
+['touchmove','wheel'].forEach(ev=>$('sheetScroll').addEventListener(ev, ()=>{ sheetTouched=Date.now(); }, {passive:true}));   // real scrolling only, not the auto-refresh
+document.addEventListener('keydown', e=>{ if(!$('sheet').hidden && e.key==='Escape') closeSheet(); });
+setInterval(()=>{ if(sheetIdx==null) return;
+  if(Date.now()-sheetTouched>=30000) closeSheet();   // closes itself after 30 s untouched
+  else renderSheet(); }, 3000);
 
 /* ---------- Restart recovery ---------- */
 function hideBanner(){ $('restoreBanner').hidden=true; }

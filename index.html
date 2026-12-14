@@ -741,10 +741,11 @@ function render(){
   if(showColor){ const c=colorOf(a.rowerId); cc.style.setProperty('--c',c); cc.style.setProperty('--ink',ink(c)); }
   if(a){
     $('curTag').innerHTML=`<span class="cdot" style="background:${a?colorOf(a.rowerId):''}"></span>${esc(nameOf(a.rowerId))} <span style="opacity:.7;font-weight:600">(Session ${totals(a.rowerId).sessions})</span>`;
-    $('cur').innerHTML=`<div class="tiles" style="--n:3">
+    $('cur').innerHTML=`<div class="tiles" style="--n:4">
       ${tile('Session meters',fmtM(a.meters))}
       ${tile('Rowing time',fmtT(a.time),`Total ${fmtT(totals(a.rowerId).time)}`)}
-      ${tile('Session avg pace',fmtPace(paceOf(a)))}</div>`;
+      ${tile('Session avg pace',fmtPace(paceOf(a)))}
+      ${tile('Session avg SPM',a.spmT?(a.spmW/a.spmT).toFixed(1):'–')}</div>`;
   } else {
     $('curTag').innerHTML='';
     $('cur').innerHTML='<div class="empty">Nobody on the erg. Press and hold your name to start.</div>';

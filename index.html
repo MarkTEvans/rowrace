@@ -29,6 +29,8 @@ button.armed{background:var(--bad);color:#fff}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
 .dot.ok{background:var(--good);box-shadow:0 0 8px var(--good)}.dot.warn{background:var(--warn)}.dot.err{background:var(--bad)}.dot.sim{background:#a78bfa}
 .gear{font-size:20px;width:44px;padding:0}
+.drag{font-size:14px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+body.captain .drag{color:#6a00c9}
 #btnPause{font-weight:700;min-width:104px}
 #btnPause.resume{background:var(--warn);border-color:var(--warn);color:#2a1a00}
 body.paused .boat.live .oar{animation-play-state:paused}
@@ -312,6 +314,7 @@ body.final20 #gClock{transform-origin:left center}
 <body>
 <header class="top">
   <h1>🚣 <span id="evName">24-Hour Row Challenge</span></h1>
+  <span class="drag" id="dragRead" hidden></span>
   <span class="pill" id="btPill" hidden><span id="btDot" class="dot"></span><span id="btText">Not connected</span></span>
   <button id="btnConnect" class="primary">Connect PM5</button>
   <button id="btnPause" hidden>⏸ Pause</button>
@@ -463,7 +466,7 @@ setInterval(()=>{ if(dirtyFlag) save(); }, 2000);
 document.addEventListener('visibilitychange', ()=>{ save(); if(document.visibilityState==='visible') requestWake(); });
 window.addEventListener('pagehide', save);
 
-let live = {spm:0,lastPkt:0};
+let live = {spm:0,lastPkt:0,drag:0};
 
 /* ---------- Formatting ---------- */
 const $ = id => document.getElementById(id);
@@ -510,7 +513,7 @@ function onStrokes(n){ const ds=delta('strokes',n); if(ds>0 && !S.paused && !tim
 /* ---------- PM5 packet parsers (Concept2 PM5 Bluetooth spec) ---------- */
 const u16=(dv,o)=>dv.getUint8(o)|dv.getUint8(o+1)<<8;
 const u24=(dv,o)=>dv.getUint8(o)|dv.getUint8(o+1)<<8|dv.getUint8(o+2)<<16;
-const pGeneral = dv => { if(dv.byteLength>=6) onTimeDist(u24(dv,0)/100, u24(dv,3)/10); };
+const pGeneral = dv => { if(dv.byteLength>=19){ const d=dv.getUint8(18); if(d>0) live.drag=d; } if(dv.byteLength>=6) onTimeDist(u24(dv,0)/100, u24(dv,3)/10); };
 const pAdd1    = dv => { if(dv.byteLength>=6) live.spm=dv.getUint8(5); };
 const pAdd2    = dv => { if(dv.byteLength>=8) onCals(u16(dv,6)); };
 const pStroke  = dv => { if(dv.byteLength>=20) onStrokes(u16(dv,18)); };
@@ -628,12 +631,12 @@ function startSim(){
       const dt=0.5;
       simV.t+=dt; simV.d+=500/pace*dt; simV.c+=(4*wattsOf(pace)+300)/3600*dt; simV.s+=spm/60*dt;
     }
-    live.lastPkt=Date.now(); live.spm=spm;
+    live.lastPkt=Date.now(); live.spm=spm; if(spm) live.drag=Math.round(124+Math.sin(Date.now()/20000)*2);
     onTimeDist(simV.t,simV.d); onCals(Math.floor(simV.c)); onStrokes(Math.floor(simV.s));
   },500);
   toast('Simulator on. Tap names to test, then Reset when done.');
 }
-function stopSim(){ clearInterval(simTimer); simTimer=null; S.last={dist:null,time:null,cals:null,strokes:null}; live={spm:0,lastPkt:0}; setStatus('','Not connected'); $('btnSim').textContent='Simulator'; dirty(); }
+function stopSim(){ clearInterval(simTimer); simTimer=null; S.last={dist:null,time:null,cals:null,strokes:null}; live={spm:0,lastPkt:0,drag:0}; setStatus('','Not connected'); $('btnSim').textContent='Simulator'; dirty(); }
 
 /* ---------- Sessions + undo ---------- */
 const MIN_SESSION_MS = 10000;   // shorter than this = not an official session
@@ -716,6 +719,9 @@ function render(){
     $('gClockSub').textContent='Starts on first tap-in';
   }
 
+  const linked = simTimer || (isC2() && dev && dev.gatt && dev.gatt.connected);
+  $('dragRead').hidden = !(linked && live.drag>0);
+  if(!$('dragRead').hidden) $('dragRead').textContent=`D: ${live.drag}`;
   document.body.classList.toggle('paused', !!S.paused);
   document.body.classList.toggle('captain', !!captainOn());
   $('btnPause').hidden = !S.challengeStart;

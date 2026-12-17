@@ -171,6 +171,8 @@ body.open .drawer{transform:none}
 .field input[type=text],.field input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px;color:var(--text);font-size:16px}
 .rset{display:flex;gap:8px}
 .rset input[type=text]{flex:1;min-width:0}
+.rset input.hex{flex:none;width:92px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;text-transform:uppercase}
+.rset input.hex.bad{border-color:var(--bad);color:var(--bad)}
 .rset input[type=color]{width:52px;min-height:44px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);cursor:pointer}
 .field select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px;color:var(--text);font-size:16px}
 .muted{color:var(--muted);font-size:13px;line-height:1.45}
@@ -892,7 +894,7 @@ function renderBoard(){
 /* ---------- Settings ---------- */
 function renderSettings(){
   $('rowerInputs').innerHTML=S.rowers.map(r=>`<label class="field">Rower ${r.id+1}
-    <span class="rset"><input type="text" data-name="${r.id}" value="${esc(r.name)}" maxlength="16"><input type="color" data-color="${r.id}" value="${r.color}" aria-label="Color for ${esc(r.name)}">${S.captainUnlocked?`<span class="capt"><input type="checkbox" data-captain="${r.id}" ${S.captainId===r.id?'checked':''}> Captain</span>`:''}</span></label>`).join('');
+    <span class="rset"><input type="text" data-name="${r.id}" value="${esc(r.name)}" maxlength="16"><input type="color" data-color="${r.id}" value="${r.color}" aria-label="Color for ${esc(r.name)}"><input type="text" class="hex" data-hex="${r.id}" value="${r.color}" maxlength="7" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Hex color for ${esc(r.name)}">${S.captainUnlocked?`<span class="capt"><input type="checkbox" data-captain="${r.id}" ${S.captainId===r.id?'checked':''}> Captain</span>`:''}</span></label>`).join('');
   $('durH').value=S.durationH;
 }
 function confirmTap(btn,label,fn){
@@ -950,9 +952,18 @@ $('rowerInputs').addEventListener('input', e=>{
   const n=e.target.dataset.name, c=e.target.dataset.color, cap=e.target.dataset.captain;
   if(cap!=null){ S.captainId = e.target.checked ? +cap : null; renderSettings(); dirty(); save(); render(); updateRace(); return; }
   if(n!=null) S.rowers[+n].name=e.target.value||('Rower '+(+n+1));
-  if(c!=null) S.rowers[+c].color=e.target.value;
+  if(c!=null){ S.rowers[+c].color=e.target.value; const h=$('rowerInputs').querySelector(`[data-hex="${c}"]`); if(h){ h.value=e.target.value; h.classList.remove('bad'); } }
+  const hx=e.target.dataset.hex;
+  if(hx!=null){
+    let v=e.target.value.trim().replace(/^#/,'');
+    if(/^[0-9a-f]{3}$/i.test(v)) v=v.split('').map(ch=>ch+ch).join('');
+    if(!/^[0-9a-f]{6}$/i.test(v)){ e.target.classList.toggle('bad', e.target.value.trim()!==''); return; }
+    e.target.classList.remove('bad'); const col='#'+v.toLowerCase();
+    S.rowers[+hx].color=col; const pk=$('rowerInputs').querySelector(`[data-color="${hx}"]`); if(pk) pk.value=col;
+  }
   dirty(); render(); updateRace();
 });
+$('rowerInputs').addEventListener('focusout', e=>{ const hx=e.target.dataset.hex; if(hx!=null){ e.target.value=S.rowers[+hx].color; e.target.classList.remove('bad'); } });
 $('durH').onchange=e=>{ S.durationH=Math.min(72,Math.max(0.05,+e.target.value||24)); e.target.value=S.durationH; dirty(); render(); applyEventName(); updateRace(); drawChart(true); };
 $('btnPause').onclick=e=>{ if(S.paused) togglePause(); else confirmTap(e.target,'Tap to confirm',togglePause); };
 $('btnStartClock').onclick=e=>confirmTap(e.target,'Restart clock?',()=>{ S.challengeStart=Date.now(); S.paused=null; S.pausedMs=0; dirty(); save(); render(); toast('Challenge clock started'); });
